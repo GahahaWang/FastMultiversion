@@ -5,18 +5,29 @@
     <name>FastMultiversion</name>
     <vendor>Gahaha</vendor>
     <description><![CDATA[
-    Support for Minecraft mods built for several Minecraft versions from one source tree with
-    <code>Mc.is("range")</code> and <code>@Mc.Is("range")</code>:
+    Support for Minecraft mods built for several Minecraft versions from one source tree, with
+    <code>Mc.range("range")</code> and <code>@Mc.Is("range")</code> for code that only some versions have.
+    <p>
+    The same project can also build for several loaders: with Fabric and NeoForge, the code that both
+    share goes in <code>src/main</code> and each loader's own in <code>src/fabric</code> or
+    <code>src/neoforge</code>, and every version gets a jar for each loader. The IDE works with all
+    loaders of the active version at once.
+    </p>
     <ul>
       <li>reports, as you type, Minecraft API used in code that also runs in versions without it,
           with quick fixes to guard it;</li>
       <li>resolves code that does not run in the active Minecraft version against the version it runs in:
           its errors, Go to Declaration, Quick Documentation and member completion use that version's
           Minecraft, not the active one's;</li>
-      <li>creates new mod projects: File → New → Project → Generators → FastMultiversion.</li>
+      <li>completes the project's versions inside a range;</li>
+      <li>checks access wideners, class tweakers and access transformers against every version that
+          gets each line;</li>
+      <li>marks imports that no version uses;</li>
+      <li>creates new mod projects for Fabric, NeoForge or both, with Groovy or Kotlin build scripts:
+          File → New → Project → Generators → FastMultiversion.</li>
     </ul>
-    Needs the multiversion Gradle plugin, which writes build/multiversion/project.properties and the API
-    database (task <code>generateApiDatabase</code>, which the plugin runs after each Gradle sync).
+    Needs the FastMultiversion Gradle plugin, which writes build/multiversion/project.properties and the
+    API database (task <code>generateApiDatabase</code>, which the plugin runs after each Gradle sync).
     ]]></description>
 
     <depends>com.intellij.modules.java</depends>
