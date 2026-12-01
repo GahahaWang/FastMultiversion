@@ -31,12 +31,14 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Which versions a piece of code runs in, by the same rules as the javac plugin: a branch of an
- * {@code Mc.is} condition, an operand after {@code &&} or {@code ||}, an arm of {@code ?:}, a declaration
- * with {@code @Mc.Is}, and the statements after {@code if (!Mc.is(...)) return;}. Versions are bit masks
+ * {@code Mc.range} condition, an operand after {@code &&} or {@code ||}, an arm of {@code ?:}, a declaration
+ * with {@code @Mc.Is}, and the statements after {@code if (!Mc.range(...)) return;}. Versions are bit masks
  * over the API database's versions.
  */
 final class Guards {
     static final String MC = "cc.gahaha.fastmultiversion.Mc";
+    /** The names of the condition: {@code range}, and {@code is}, its deprecated former name. */
+    static final List<String> CONDITIONS = List.of("range", "is");
     /** The annotation {@code @Mc.Is}, nested in {@code Mc}. */
     static final String MC_IS = "cc.gahaha.fastmultiversion.Mc.Is";
 
@@ -145,7 +147,7 @@ final class Guards {
         }
     }
 
-    /** The versions that get past {@code statement}: after {@code if (!Mc.is(r)) return;} only those in r. */
+    /** The versions that get past {@code statement}: after {@code if (!Mc.range(r)) return;} only those in r. */
     private long passing(PsiStatement statement) {
         if (!(statement instanceof PsiIfStatement ifs)) {
             return all;
@@ -187,7 +189,7 @@ final class Guards {
                 return new long[] {whenTrue, whenFalse};
             }
             case PsiMethodCallExpression call -> {
-                Long mask = mcIs(call);
+                Long mask = mcRange(call);
                 return mask == null ? new long[] {all, all} : new long[] {mask, all & ~mask};
             }
             case PsiLiteralExpression literal when literal.getValue() instanceof Boolean value -> {
@@ -199,16 +201,19 @@ final class Guards {
         }
     }
 
-    /** The versions of an {@code Mc.is(range)} call, or {@code null} if {@code call} is something else. */
-    Long mcIs(PsiMethodCallExpression call) {
-        PsiExpression range = mcIsRange(call);
+    /** The versions of an {@code Mc.range(range)} call, or {@code null} if {@code call} is something else. */
+    Long mcRange(PsiMethodCallExpression call) {
+        PsiExpression range = mcRangeArgument(call);
         return range == null ? null : mask(rangeText(range));
     }
 
-    /** The argument of an {@code Mc.is(range)} call, or {@code null} if {@code call} is something else. */
-    static @Nullable PsiExpression mcIsRange(PsiMethodCallExpression call) {
+    /**
+     * The argument of an {@code Mc.range(range)} call, or of its deprecated former name {@code Mc.is}; {@code null} if
+     * {@code call} is something else.
+     */
+    static @Nullable PsiExpression mcRangeArgument(PsiMethodCallExpression call) {
         PsiExpression[] args = call.getArgumentList().getExpressions();
-        if (args.length != 1 || !"is".equals(call.getMethodExpression().getReferenceName())) {
+        if (args.length != 1 || !CONDITIONS.contains(call.getMethodExpression().getReferenceName())) {
             return null;
         }
         PsiMethod method = call.resolveMethod();

@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Go to Declaration in code that does not run in the active version: to the declaration in the version it
- * runs in (e.g. the decompiled {@code Minecraft.setScreen} of 26.1.2 in an {@code Mc.is("[26.1,26.2)")}
+ * runs in (e.g. the decompiled {@code Minecraft.setScreen} of 26.1.2 in an {@code Mc.range("[26.1,26.2)")}
  * branch), not to the active version's.
  */
 public final class InactiveGotoDeclarationHandler implements GotoDeclarationHandler {

@@ -74,7 +74,7 @@ class RealMinecraftRangeTest {
 
             public class Guarded {
                 public static Object colorTexture(RenderTarget target) {
-                    if (Mc.is("[26.3,)")) {
+                    if (Mc.range("[26.3,)")) {
                         GpuTextureView view = target.getColorTextureView();
                         return view;
                     } else {
@@ -90,7 +90,7 @@ class RealMinecraftRangeTest {
                 public static String describe(com.mojang.renderpearl.api.textures.GpuTexture texture) { return "renderpearl"; }
 
                 public static void damage(ItemStack stack, ServerLevel level, ServerPlayer player) {
-                    if (Mc.is("[26.3,)")) {
+                    if (Mc.range("[26.3,)")) {
                         stack.hurtAndBreak(1, level, player, broken -> {});
                     } else {
                         stack.hurtAndBreak(1, level, player, broken -> {});

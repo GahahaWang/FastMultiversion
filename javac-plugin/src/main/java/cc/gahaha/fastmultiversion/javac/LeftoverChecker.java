@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * Runs after attribution, on the code that is kept. Reports
  * <ul>
- *   <li>any remaining use of {@code Mc}: every valid {@code Mc.is} call was replaced before attribution,
+ *   <li>any remaining use of {@code Mc}: every valid {@code Mc.range} call was replaced before attribution,
  *       so anything left would call the throwing stub at runtime (an {@code @Mc.Is} annotation is fine:
  *       it is only retained in the source);</li>
  *   <li>a hint next to javac's "cannot find symbol" when the name belongs to a declaration that
@@ -73,12 +73,12 @@ final class LeftoverChecker extends TreeScanner {
 
     private void check(Symbol sym, Name name, JCTree at) {
         if (isMc(sym)) {
-            host.error(at, unit, "Mc can only be used as a direct call Mc.is(\"<range>\") with a range written in "
+            host.error(at, unit, "Mc can only be used as a direct call Mc.range(\"<range>\") with a range written in "
                     + "this file; this use would stay in the bytecode and throw at runtime");
         } else if (name != null && isUnresolved(sym, at) && removed.containsKey(name.toString())) {
             for (String description : removed.get(name.toString())) {
                 host.note(at, unit, description + ", so it is not part of the Minecraft " + host.rawTarget()
-                        + " build. Use it only inside a matching Mc.is(...) branch or a declaration with a "
+                        + " build. Use it only inside a matching Mc.range(...) branch or a declaration with a "
                         + "matching @Mc.Is.");
             }
         }

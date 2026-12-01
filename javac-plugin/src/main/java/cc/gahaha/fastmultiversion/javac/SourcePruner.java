@@ -28,6 +28,7 @@ import com.sun.tools.javac.tree.JCTree.JCVariableDecl;
 import com.sun.tools.javac.tree.JCTree.Tag;
 import com.sun.tools.javac.tree.TreeCopier;
 import com.sun.tools.javac.tree.TreeMaker;
+import com.sun.tools.javac.tree.TreeInfo;
 import com.sun.tools.javac.tree.TreeTranslator;
 import com.sun.tools.javac.util.ListBuffer;
 import java.util.ArrayDeque;
@@ -39,14 +40,14 @@ import java.util.Map;
 
 /**
  * Rewrites one parsed file into the program for the target version. Nothing is resolved yet, so
- * {@code Mc.is} and {@code @Mc.Is} are recognized by syntax ({@link McSyntax}), and a range must be a string
- * literal or a {@code String} constant declared in the same file.
+ * {@code Mc.range} (and the deprecated {@code Mc.is}) and {@code @Mc.Is} are recognized by syntax
+ * ({@link McSyntax}), and a range must be a string literal or a {@code String} constant declared in the same file.
  *
  * <p>With a list of versions (from the API database), it also works out which of those versions each
  * piece of kept code runs in, its guard, for {@link RangeChecker}. Guards are bit masks over the versions,
- * stored for the kept nodes where they narrow: a branch of an {@code Mc.is} condition, the right side of
+ * stored for the kept nodes where they narrow: a branch of an {@code Mc.range} condition, the right side of
  * {@code &&} or {@code ||}, an arm of {@code ?:}, a declaration with {@code @Mc.Is}, and the statements
- * after {@code if (!Mc.is(...)) return;}. A node's guard is that of its nearest recorded ancestor.
+ * after {@code if (!Mc.range(...)) return;}. A node's guard is that of its nearest recorded ancestor.
  */
 final class SourcePruner extends TreeTranslator {
     /** A declaration removed by {@code @Mc.Is}, for the hint when kept code still refers to it. */
@@ -134,7 +135,7 @@ final class SourcePruner extends TreeTranslator {
 
     /**
      * Of the versions in {@code over}, those in which {@code cond} can be true, and those in which it can
-     * be false. Anything but {@code Mc.is}, literals, {@code !}, {@code &&} and {@code ||} can be either.
+     * be false. Anything but {@code Mc.range}, literals, {@code !}, {@code &&} and {@code ||} can be either.
      */
     private long[] split(JCExpression cond, List<McVersion> over) {
         long full = over.size() == 64 ? -1L : (1L << over.size()) - 1;
@@ -154,7 +155,7 @@ final class SourcePruner extends TreeTranslator {
                 long[] r = split(or.rhs, over);
                 yield new long[] {l[0] | (l[1] & r[0]), l[1] & r[1]};
             }
-            case JCMethodInvocation call when isMcIs(call) -> {
+            case JCMethodInvocation call when isMcRange(call) -> {
                 String text = constantString(call.args.head, 0);
                 VersionRange range = text == null ? null : quietRange(text);
                 if (range == null) {
@@ -218,7 +219,7 @@ final class SourcePruner extends TreeTranslator {
             }
             stats.append(translate(statement));
             if (!targetPasses && rest.tail.nonEmpty()) {
-                // After `if (!Mc.is(r)) return;` a build outside r never runs the rest of the block.
+                // After `if (!Mc.range(r)) return;` a build outside r never runs the rest of the block.
                 stats.append(Reachability.standIn(make, make.at(rest.tail.head.pos).Block(0, rest.tail)));
                 break;
             }
@@ -230,7 +231,7 @@ final class SourcePruner extends TreeTranslator {
 
     /**
      * Of the versions in {@code over}, those that can get past {@code statement} to the statements after
-     * it: after {@code if (!Mc.is(r)) return;} only the versions in {@code r} do. Statements other than
+     * it: after {@code if (!Mc.range(r)) return;} only the versions in {@code r} do. Statements other than
      * {@code if} let every version through ({@code fallback} for an {@code if} nothing gets past, which
      * only happens when the rest of the block is unreachable anyway).
      */
@@ -330,7 +331,7 @@ final class SourcePruner extends TreeTranslator {
         };
     }
 
-    // ---- Mc.is
+    // ---- Mc.range
 
     @Override
     public void visitIf(JCIf tree) {
@@ -392,7 +393,7 @@ final class SourcePruner extends TreeTranslator {
             result = make.at(tree.pos).Parens(live);
             return;
         }
-        // The condition has side effects (e.g. `check() && Mc.is(...) ? a : b`): keep evaluating it, and
+        // The condition has side effects (e.g. `check() && Mc.range(...) ? a : b`): keep evaluating it, and
         // put the live arm on both sides so the dead one is gone.
         tree.cond = cond.expr;
         tree.truepart = live;
@@ -405,8 +406,8 @@ final class SourcePruner extends TreeTranslator {
 
     @Override
     public void visitApply(JCMethodInvocation tree) {
-        if (isMcIs(tree)) {
-            result = literal(evaluateMcIs(tree), tree.pos);
+        if (isMcRange(tree)) {
+            result = literal(evaluateMcRange(tree), tree.pos);
         } else {
             super.visitApply(tree);
         }
@@ -432,8 +433,8 @@ final class SourcePruner extends TreeTranslator {
 
     @Override
     public void visitReference(JCMemberReference tree) {
-        if (tree.name.contentEquals("is") && syntax.isMc(tree.expr)) {
-            host.error(tree, unit, "Mc can only be used as a direct call Mc.is(\"<range>\"); a method reference "
+        if (McSyntax.isConditionName(tree.name) && syntax.isMc(tree.expr)) {
+            host.error(tree, unit, "Mc can only be used as a direct call Mc.range(\"<range>\"); a method reference "
                     + "would stay in the bytecode and throw at runtime");
         }
         super.visitReference(tree);
@@ -444,7 +445,7 @@ final class SourcePruner extends TreeTranslator {
      *
      * @param value the value it always has on the target, or {@code null} if that depends on runtime state
      * @param expr  the rewritten expression; for a pure expression, a literal
-     * @param pure  whether it consists only of literals and {@code Mc.is}, so dropping it loses nothing
+     * @param pure  whether it consists only of literals and {@code Mc.range}, so dropping it loses nothing
      */
     private record Cond(Boolean value, JCExpression expr, boolean pure) {
     }
@@ -485,8 +486,8 @@ final class SourcePruner extends TreeTranslator {
             case JCBinary binary when binary.hasTag(Tag.AND) || binary.hasTag(Tag.OR) -> {
                 return evaluateShortCircuit(binary);
             }
-            case JCMethodInvocation call when isMcIs(call) -> {
-                return pure(evaluateMcIs(call), e.pos);
+            case JCMethodInvocation call when isMcRange(call) -> {
+                return pure(evaluateMcRange(call), e.pos);
             }
             case JCLiteral literal when literal.typetag == TypeTag.BOOLEAN -> {
                 return pure(!Integer.valueOf(0).equals(literal.value), e.pos);
@@ -538,15 +539,15 @@ final class SourcePruner extends TreeTranslator {
         return make.at(pos).Literal(TypeTag.BOOLEAN, value ? 1 : 0);
     }
 
-    private boolean isMcIs(JCMethodInvocation call) {
-        return syntax.isMcIs(call, declaresIsMethod());
+    private boolean isMcRange(JCMethodInvocation call) {
+        return syntax.isCondition(call, this::declaresMethod);
     }
 
-    /** A method named {@code is} in an enclosing class hides a static import of {@code Mc.is}. */
-    private boolean declaresIsMethod() {
+    /** A method named {@code range} in an enclosing class hides a static import of {@code Mc.range}; likewise {@code is}. */
+    private boolean declaresMethod(String name) {
         for (JCClassDecl c : classes) {
             for (JCTree def : c.defs) {
-                if (def instanceof JCMethodDecl m && m.name.contentEquals("is")) {
+                if (def instanceof JCMethodDecl m && m.name.contentEquals(name)) {
                     return true;
                 }
             }
@@ -554,12 +555,12 @@ final class SourcePruner extends TreeTranslator {
         return false;
     }
 
-    private boolean evaluateMcIs(JCMethodInvocation call) {
+    private boolean evaluateMcRange(JCMethodInvocation call) {
         JCExpression arg = call.args.head;
         String text = constantString(arg, 0);
         if (text == null) {
-            host.error(arg, unit, "the range passed to Mc.is must be a string literal or a String constant "
-                    + "declared in this file");
+            host.error(arg, unit, "the range passed to Mc." + TreeInfo.name(call.meth) + " must be a string literal or a "
+                    + "String constant declared in this file");
             return false;
         }
         VersionRange range = host.range(text, arg, unit);

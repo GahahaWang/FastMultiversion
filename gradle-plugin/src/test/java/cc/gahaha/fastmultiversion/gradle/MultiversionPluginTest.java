@@ -77,6 +77,7 @@ class MultiversionPluginTest {
                     compileOnly files(rootProject.file("libs/mc-${multiversion.version}.jar"))
                 }
                 println "SHARED ${multiversion.version} ${sourceSets.main.java.srcDirs.contains(rootProject.file('src/main/java'))}"
+                println "RANGE ${multiversion.version} ${multiversion.range('[26.2,)')} deprecated=${multiversion.is('[26.2,)')}"
                 """);
         write(project.resolve("src/main/java/mod/Uses.java"), """
                 package mod;
@@ -86,7 +87,7 @@ class MultiversionPluginTest {
 
                 public class Uses {
                     public static String run() {
-                        if (Mc.is("[26.1,26.2)")) {
+                        if (Mc.range("[26.1,26.2)")) {
                             return new OldThing().name() + " " + Registry.id("a", "b");
                         }
                         return new NewThing().name() + " " + Registry.of("a", "b");
@@ -102,6 +103,8 @@ class MultiversionPluginTest {
         BuildResult result = gradle(project, "compileAllVersions").build();
 
         assertTrue(result.getOutput().contains("multiversion: API database for Minecraft [26.1, 26.2]"), result.getOutput());
+        assertTrue(result.getOutput().contains("RANGE 26.1 false deprecated=false"), result.getOutput());
+        assertTrue(result.getOutput().contains("RANGE 26.2 true deprecated=true"), result.getOutput());
         assertEquals("old-thing a:b", run(project, "26.1", project.resolve("libs/mc-26.1.jar")));
         assertEquals("new-thing a/b", run(project, "26.2", project.resolve("libs/mc-26.2.jar")));
         assertEquals("versions=26.1,26.2\nactive=26.2\napidb=build/multiversion/api.mcapi\n",
@@ -440,7 +443,7 @@ class MultiversionPluginTest {
 
                 public class Textures {
                     public static Object colorTexture(RenderTarget target) {
-                        if (Mc.is("[26.3,)")) {
+                        if (Mc.range("[26.3,)")) {
                             GpuTextureView view = target.getColorTextureView();
                             return view;
                         } else {

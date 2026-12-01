@@ -173,7 +173,7 @@ class McIsAnnotationTest {
             public class Refs {
                 @Mc.Is("[26.1,26.2)") static String oldOnly() { return "old"; }
                 static String guarded() {
-                    if (Mc.is("[26.1,26.2)")) return oldOnly();
+                    if (Mc.range("[26.1,26.2)")) return oldOnly();
                     return "new";
                 }
                 @Mc.Is("[26.1,26.2)") static String alsoOld() { return oldOnly(); }
@@ -247,7 +247,7 @@ class McIsAnnotationTest {
                 public static String run() {
                     @Mc.Is("[26.1,26.2)")
                     class OldHelper { String name() { return "LOCAL_OLD"; } }
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         return new OldHelper().name();
                     }
                     return "new";

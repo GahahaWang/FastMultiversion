@@ -66,17 +66,17 @@ public class VersionViewTest extends UsefulTestCase {
             import mc.*;
             class Compat {
                 static Screen screen(Minecraft mc) {
-                    return Mc.is("[26.2,)") ? mc.gui.screen() : mc.screen;
+                    return Mc.range("[26.2,)") ? mc.gui.screen() : mc.screen;
                 }
                 static void setScreen(Minecraft mc, Screen screen) {
-                    if (Mc.is("[26.2,)")) {
+                    if (Mc.range("[26.2,)")) {
                         mc.gui.setScreen(screen);
                     } else {
                         mc.setScreen(screen);
                     }
                 }
                 static boolean hidden(Minecraft mc) {
-                    return !Mc.is("[26.2,)") && mc.options.hideGui;
+                    return !Mc.range("[26.2,)") && mc.options.hideGui;
                 }
             }
             """;
@@ -112,7 +112,7 @@ public class VersionViewTest extends UsefulTestCase {
 
         myFixture.addClass("""
                 package cc.gahaha.fastmultiversion;
-                public final class Mc { private Mc() {} public static boolean is(String range) { return false; } public @interface Is { String value(); } }
+                public final class Mc { private Mc() {} public static boolean range(String range) { return false; } @Deprecated public static boolean is(String range) { return range(range); } public @interface Is { String value(); } }
                 """);
         MultiversionProject.getInstance(myFixture.getProject()).setForTests(database, McVersion.parse("26.2"));
         myFixture.enableInspections(new McApiRangeInspection(), new McUnusedImportInspection(), new McAccessFileInspection());
@@ -140,10 +140,10 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.*;
                 class Typos {
                     static Object screen(Minecraft mc) {
-                        return Mc.is("[26.2,)") ? mc.gui.screen() : mc.scren;
+                        return Mc.range("[26.2,)") ? mc.gui.screen() : mc.scren;
                     }
                     static void setScreen(Minecraft mc, Screen screen) {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             mc.gui.setScren(screen);
                         } else {
                             mc.setScren(screen);
@@ -167,7 +167,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.Options;
                 class Imports {
                     static boolean hidden(Minecraft mc) {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             Options options = mc.options;
                             return options.hideGui;
                         }
@@ -190,7 +190,7 @@ public class VersionViewTest extends UsefulTestCase {
                 class Active {
                     static void run(Minecraft mc, Screen screen) {
                         mc.setScr<caret>een(screen);
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             Object old = mc.screen;
                         }
                     }
@@ -201,9 +201,9 @@ public class VersionViewTest extends UsefulTestCase {
         assertError(errors, "screen", "Cannot resolve symbol 'screen' ('Minecraft.screen' only exists in [26.1,26.2))");
         assertEquals(describe(errors), 2, errors.size()); // in place of the IDE's own errors
 
-        myFixture.launchAction(myFixture.findSingleIntention("Surround with if (Mc.is(\"[26.1,26.2)\"))"));
+        myFixture.launchAction(myFixture.findSingleIntention("Surround with if (Mc.range(\"[26.1,26.2)\"))"));
         assertTrue(myFixture.getFile().getText(), myFixture.getFile().getText().replaceAll("\\s+", " ")
-                .contains("if (Mc.is(\"[26.1,26.2)\")) { mc.setScreen(screen); }"));
+                .contains("if (Mc.range(\"[26.1,26.2)\")) { mc.setScreen(screen); }"));
         assertEquals(describe(errors()), 1, errors().size()); // now 26.1 code, which has setScreen
     }
 
@@ -213,7 +213,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.Minecraft;
                 class Fix {
                     static boolean hidden(Minecraft mc) {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             Opt<caret>ions options = mc.options;
                             return options.hideGui;
                         }
@@ -234,7 +234,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.Minecraft;
                 class Complete {
                     static boolean hidden(Minecraft mc) {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             Optio<caret>
                         }
                         return false;
@@ -262,7 +262,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.oldpkg.Pose;
                 class Poses {
                     static String name() {
-                        return Mc.is("[26.2,)") ? new Pose().name() : new Po<caret>se().name();
+                        return Mc.range("[26.2,)") ? new Pose().name() : new Po<caret>se().name();
                     }
                 }
                 """);
@@ -280,7 +280,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.newpkg.Pose;
                 class Poses {
                     static String name() {
-                        return Mc.is("[26.2,)") ? new Po<caret>se().name() : new Pose().name();
+                        return Mc.range("[26.2,)") ? new Po<caret>se().name() : new Pose().name();
                     }
                 }
                 """);
@@ -303,7 +303,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.*;
                 class Errors {
                     static void run(Minecraft mc) {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             Screen screen = mc.gui.screen();
                         } else {
                             String hidden = mc.options.hideGui;
@@ -352,7 +352,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.*;
                 class Semicolons {
                     static void setScreen(Minecraft mc, Screen screen) {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             mc.gui.setScreen(screen);;
                         } else {
                             mc.setScreen(screen);<caret>;
@@ -385,7 +385,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import java.util.*;
                 class Unchecked {
                     static List<String> names() {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             return new ArrayList<>();
                         } else {
                             List<String> names = new ArrayList();
@@ -406,7 +406,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import cc.gahaha.fastmultiversion.Mc;
                 class Calls {
                     static int run() {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             return old(1);
                         }
                         return old(2); // fine: only 26.1 gets past the return
@@ -420,7 +420,7 @@ public class VersionViewTest extends UsefulTestCase {
         assertTrue(describe(errors), errors.stream().anyMatch(info -> info.getDescription().equals(
                 "'Calls.old(int)' only exists in [26.1,26.2), not in [26.2,), where this code runs.")));
         assertTrue(describe(errors), errors.stream().anyMatch(info -> info.getDescription().startsWith(
-                "'Calls.old(int)' only exists in [26.1,26.2), but this code runs in [26.1,). Use it inside if (Mc.is(\"[26.1,26.2)\"))")));
+                "'Calls.old(int)' only exists in [26.1,26.2), but this code runs in [26.1,). Use it inside if (Mc.range(\"[26.1,26.2)\"))")));
     }
 
     public void testNavigatesToTheDeclarationOfTheBranchVersion() {
@@ -457,7 +457,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.Minecraft;
                 class Imports {
                     static boolean hidden(Minecraft mc) {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             return mc.options.hideGui;
                         }
                         return false;
@@ -607,7 +607,7 @@ public class VersionViewTest extends UsefulTestCase {
                     Line line;
                     Layer layer;
                     static boolean hidden(Minecraft mc) {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             Options options = mc.options;
                             return options.hideGui;
                         }
@@ -629,7 +629,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.oldpkg.Pose;
                 class Poses {
                     static String name() {
-                        return Mc.is("[26.2,)") ? new Pose().name() : new Pose().name();
+                        return Mc.range("[26.2,)") ? new Pose().name() : new Pose().name();
                     }
                 }
                 """);
@@ -731,7 +731,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.*;
                 class Compat {
                     static void run(Minecraft mc) {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             mc.gui.screen();
                         } else {
                             mc.<caret>
@@ -754,7 +754,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.*;
                 class Compat {
                     static void run(Minecraft mc, Screen screen) {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             mc.setSc<caret>
                         }
                     }
@@ -771,7 +771,7 @@ public class VersionViewTest extends UsefulTestCase {
                 import mc.*;
                 class Compat {
                     static void run(Minecraft mc) {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             mc.<caret>
                         }
                     }

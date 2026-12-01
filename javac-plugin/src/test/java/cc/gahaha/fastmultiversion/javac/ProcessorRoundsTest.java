@@ -41,7 +41,7 @@ class ProcessorRoundsTest {
                             package gen;
                             import cc.gahaha.fastmultiversion.Mc;
                             public class Generated {
-                                public static String which() { return Mc.is("[26.2,)") ? "gen-new" : "gen-old"; }
+                                public static String which() { return Mc.range("[26.2,)") ? "gen-new" : "gen-old"; }
                             }
                             """);
                 } catch (IOException e) {
@@ -63,7 +63,7 @@ class ProcessorRoundsTest {
                 import cc.gahaha.fastmultiversion.Mc;
                 public class UsesGenerated {
                     public static String run() {
-                        if (Mc.is("[26.1,26.2)")) {
+                        if (Mc.range("[26.1,26.2)")) {
                             return new mc.OldThing().name();
                         }
                         return new mc.NewThing().name() + " " + gen.Generated.which();

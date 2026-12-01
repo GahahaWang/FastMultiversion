@@ -299,14 +299,14 @@ final class RangeCheck {
                 : what + " exists in every version this code runs in, but only has this form (signature, "
                         + "static-ness or visibility) in " + usable;
         List<LocalQuickFix> fixes = new ArrayList<>();
-        if (SurroundWithMcIsFix.statementToWrap(at) != null) {
-            fixes.add(new SurroundWithMcIsFix(usable));
+        if (SurroundWithMcRangeFix.statementToWrap(at) != null) {
+            fixes.add(new SurroundWithMcRangeFix(usable));
         }
         if (AddMcIsFix.target(at) != null) {
             fixes.add(new AddMcIsFix(usable));
         }
         reporter.report(at, problem + ", but this code runs in " + db.range(guard) + ". Use it inside "
-                        + "if (Mc.is(\"" + usable + "\")) or in a declaration with @Mc.Is(\"" + usable + "\").",
+                        + "if (Mc.range(\"" + usable + "\")) or in a declaration with @Mc.Is(\"" + usable + "\").",
                 ProblemHighlightType.GENERIC_ERROR, fixes.toArray(LocalQuickFix[]::new));
         return false;
     }

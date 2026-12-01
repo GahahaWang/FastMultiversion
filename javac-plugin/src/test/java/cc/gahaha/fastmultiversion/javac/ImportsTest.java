@@ -54,7 +54,7 @@ class ImportsTest {
             import static mc.Shared.id;
             public class Uses {
                 public static String run() {
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         return new OldThing().name() + Gone.id() + " " + id();
                     } else {
                         return new NewThing().name() + Fresh.id() + " " + id();
@@ -82,7 +82,7 @@ class ImportsTest {
             import mc.OldThing;
             public class Early {
                 public static String run() {
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         return new OldThing().name();
                     }
                     return new NewThing().name();
@@ -165,8 +165,8 @@ class ImportsTest {
                 import mc.oldpkg.Pose;
                 public class Poses {
                     public static String run() {
-                        String name = Mc.is("[26.2,)") ? new Pose().name() : new Pose().name();
-                        return name + " " + (Mc.is("[26.2,)") ? describe(new Pose()) : describe(new Pose()));
+                        String name = Mc.range("[26.2,)") ? new Pose().name() : new Pose().name();
+                        return name + " " + (Mc.range("[26.2,)") ? describe(new Pose()) : describe(new Pose()));
                     }
                     @Mc.Is("[26.1,26.2)") static String describe(Pose pose) { return pose.name(); }
                     @Mc.Is("[26.2,)") static String describe(Pose pose) { return pose.name(); }

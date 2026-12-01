@@ -28,7 +28,7 @@ import java.util.StringJoiner;
  * Which classes and members exist in which Minecraft versions.
  *
  * <p>Version sets are bit masks over {@link #versions()} (bit {@code i} is the {@code i}-th version, in
- * ascending order); {@link #range(long)} turns one into the {@code Mc.is} range syntax.
+ * ascending order); {@link #range(long)} turns one into the {@code Mc.range} range syntax.
  *
  * <p>Queries follow JVM resolution (JVMS 5.4.3), so a member counts as present wherever it can be reached
  * from the class it is used through, even if it moved between a class and its superclass. Classes outside

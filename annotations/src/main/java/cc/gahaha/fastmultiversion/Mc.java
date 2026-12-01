@@ -10,19 +10,19 @@ import java.lang.annotation.Target;
  * Minecraft version conditions that are resolved at compile time.
  *
  * <p>The same sources are compiled once per Minecraft version, each time against that version's real
- * jars. Right after parsing, the multiversion javac plugin replaces each {@code Mc.is(...)} call with
+ * jars. Right after parsing, the multiversion javac plugin replaces each {@code Mc.range(...)} call with
  * {@code true} or {@code false} and removes the code that cannot run on that version, so javac never
  * sees it. Every branch stays ordinary Java, and the finished bytecode contains no reference to this
  * class.
  *
  * <pre>{@code
- * if (Mc.is("[26.1, 26.2)")) {
+ * if (Mc.range("[26.1, 26.2)")) {
  *     oldApi();
- * } else if (Mc.is("[26.2,)")) {
+ * } else if (Mc.range("[26.2,)")) {
  *     newApi();
  * }
  *
- * int size = Mc.is("[26.2,)") ? newSize() : oldSize();
+ * int size = Mc.range("[26.2,)") ? newSize() : oldSize();
  * }</pre>
  *
  * <p>For declarations, {@link Is @Mc.Is} keeps a class, method or field only in some versions.
@@ -53,9 +53,22 @@ public final class Mc {
      * @return the compile-time result for the target version
      * @throws IllegalStateException always, if this code was compiled without the multiversion plugin
      */
-    public static boolean is(String range) {
-        throw new IllegalStateException("Mc.is(\"" + range + "\") was compiled without the multiversion "
+    public static boolean range(String range) {
+        throw new IllegalStateException("Mc.range(\"" + range + "\") was compiled without the multiversion "
                 + "javac plugin (-Xplugin:FastMultiversion), so it was not replaced with a constant");
+    }
+
+    /**
+     * The former name of {@link #range(String)}, which works the same.
+     *
+     * @param range a version range, see {@link Mc} for the syntax
+     * @return the compile-time result for the target version
+     * @deprecated use {@link #range(String)}: {@code is} is a keyword in Kotlin, and the build scripts' {@code
+     * multiversion.range} has the same name
+     */
+    @Deprecated
+    public static boolean is(String range) {
+        return range(range);
     }
 
     /**
@@ -78,12 +91,12 @@ public final class Mc {
      * <p>Works on classes (top-level, nested and local), methods, constructors, fields, enum constants and
      * record components. Code that is kept in a build cannot refer to a declaration that the build removed;
      * javac reports "cannot find symbol" and the plugin adds a note explaining why. Use such a declaration
-     * only inside a matching {@link Mc#is(String)} branch or another declaration with a matching
+     * only inside a matching {@link Mc#range(String)} branch or another declaration with a matching
      * {@code @Mc.Is}.
      *
      * <p>The range must be a string literal or a {@code String} constant declared in the same file. Java still
      * has to accept every declaration together, so two methods with the same signature cannot be told apart
-     * by {@code @Mc.Is}; use {@link Mc#is(String)} inside a single method instead.
+     * by {@code @Mc.Is}; use {@link Mc#range(String)} inside a single method instead.
      */
     @Documented
     @Retention(RetentionPolicy.SOURCE)

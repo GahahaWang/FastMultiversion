@@ -41,7 +41,7 @@ class RealMinecraftTest {
 
             public class Textures {
                 public static Object colorTexture(RenderTarget target) {
-                    if (Mc.is("[26.3,)")) {
+                    if (Mc.range("[26.3,)")) {
                         com.mojang.renderpearl.api.textures.GpuTexture texture = target.getColorTexture();
                         GpuTextureView view = target.getColorTextureView();
                         return texture != null ? texture : view;
@@ -59,7 +59,7 @@ class RealMinecraftTest {
 
                 public static ItemStack diamonds() { return new ItemStack(Items.DIAMOND, 3); }
 
-                public static String which() { return Mc.is("[26.3,)") ? "26.3+" : "older"; }
+                public static String which() { return Mc.range("[26.3,)") ? "26.3+" : "older"; }
             }
             """;
 

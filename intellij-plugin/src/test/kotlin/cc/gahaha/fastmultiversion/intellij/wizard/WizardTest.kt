@@ -191,7 +191,7 @@ class WizardTest {
         assertTrue(properties, properties.contains("mc.26.1.2.range_fabric=>=26.1.2 <26.2"))
         assertTrue(properties, properties.contains("mc.26.3.range_neoforge=[26.3,26.4)"))
         val mod = dir.resolve("src/main/java/com/example/testmod/TestMod.java").readText()
-        assertTrue(mod, mod.contains("if (Mc.is(\"[26.3,)\"))"))
+        assertTrue(mod, mod.contains("if (Mc.range(\"[26.3,)\"))"))
         for (path in listOf(
             "build.gradle", ".gitignore", "gradle/common/common.gradle", "gradle/fabric/fabric.gradle", "gradle/neoforge/neoforge.gradle",
             "src/fabric/java/com/example/testmod/fabric/TestModFabric.java", "src/fabric/resources/fabric.mod.json",
@@ -312,7 +312,7 @@ class WizardTest {
         assertTrue(neoDir.resolve("gradle/version/version.gradle").readText().contains("    accessTransformers = multiversion.accessTransformers\n"))
         val neoMod = neoDir.resolve("src/main/java/com/example/testmod/TestMod.java").readText()
         assertTrue(neoMod, neoMod.contains("@Mod(TestMod.MOD_ID)") && neoMod.contains("public TestMod() {"))
-        assertTrue(neoMod, neoMod.contains("import cc.gahaha.fastmultiversion.Mc;") && neoMod.contains("if (Mc.is(\"[26.3,)\"))"))
+        assertTrue(neoMod, neoMod.contains("import cc.gahaha.fastmultiversion.Mc;") && neoMod.contains("if (Mc.range(\"[26.3,)\"))"))
         assertNoPlaceholders(neoDir)
     }
 

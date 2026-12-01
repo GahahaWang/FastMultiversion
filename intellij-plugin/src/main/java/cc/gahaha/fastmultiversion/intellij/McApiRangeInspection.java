@@ -146,9 +146,10 @@ public final class McApiRangeInspection extends AbstractBaseJavaLocalInspectionT
 
             @Override
             public void visitMethodCallExpression(@NotNull PsiMethodCallExpression call) {
-                PsiExpression range = Guards.mcIsRange(call);
+                PsiExpression range = Guards.mcRangeArgument(call);
                 if (range != null) {
-                    check.range(range, "the range passed to Mc.is", "it is false in every build");
+                    check.range(range, "the range passed to Mc." + call.getMethodExpression().getReferenceName(),
+                            "it is false in every build");
                 }
             }
 
@@ -189,7 +190,7 @@ public final class McApiRangeInspection extends AbstractBaseJavaLocalInspectionT
         }
 
         /**
-         * A range of {@code Mc.is} or {@code @Mc.Is}, checked as the build reads it: a string literal or a
+         * A range of {@code Mc.range} or {@code @Mc.Is}, checked as the build reads it: a string literal or a
          * {@code String} constant of this file, valid, and matching at least one version the project builds.
          */
         void range(PsiElement range, String what, String unused) {

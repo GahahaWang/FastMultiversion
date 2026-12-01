@@ -48,7 +48,7 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
         super.setUp();
         myFixture.addClass("""
                 package cc.gahaha.fastmultiversion;
-                public final class Mc { private Mc() {} public static boolean is(String range) { return false; } public @interface Is { String value(); } }
+                public final class Mc { private Mc() {} public static boolean range(String range) { return false; } @Deprecated public static boolean is(String range) { return range(range); } public @interface Is { String value(); } }
                 """);
         myFixture.addClass("package mc; public interface Callback<T> { void call(T value); }");
         myFixture.addClass("package mc; public class Item {}");
@@ -90,7 +90,7 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
 
         assertEquals(describe(errors), 4, errors.size());
         assertError(errors, "of", "'Registry.of(String, String)' only exists in [26.2,), but this code runs in [26.1,). "
-                + "Use it inside if (Mc.is(\"[26.2,)\")) or in a declaration with @Mc.Is(\"[26.2,)\").");
+                + "Use it inside if (Mc.range(\"[26.2,)\")) or in a declaration with @Mc.Is(\"[26.2,)\").");
         assertError(errors, "NewThing", "'mc.NewThing' only exists in [26.2,)");
         assertError(errors, "hurt", "'Registry.hurt(Callback<Registry>)' exists in every version this code runs in, "
                 + "but only has this form");
@@ -103,24 +103,24 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
                 import mc.*;
                 class Guarded {
                     String id() {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             return Registry.of("a", "b");
                         } else {
                             return Registry.id("a", "b");
                         }
                     }
-                    String thing() { return Mc.is("[26.2,)") ? new NewThing().name() : new OldThing().name(); }
+                    String thing() { return Mc.range("[26.2,)") ? new NewThing().name() : new OldThing().name(); }
                     String early() {
-                        if (!Mc.is("[26.2,)")) {
+                        if (!Mc.range("[26.2,)")) {
                             return new OldThing().name();
                         }
                         return new NewThing().name();
                     }
-                    boolean both() { return Mc.is("[26.2,)") && new NewThing().name() != null; }
+                    boolean both() { return Mc.is("[26.2,)") && new NewThing().name() != null; }   // the deprecated name
                     @Mc.Is("[26.2,)") String annotated() { return Registry.of("x", "y"); }
                     @Mc.Is("[26.1,26.2)") String old() { return Registry.id("x", "y"); }
                     void hurt(Registry r) {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             r.hurt(x -> {});
                         }
                     }
@@ -141,13 +141,13 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
                 import mc.*;
                 class Broken {
                     String id() {
-                        if (Mc.is("[26.2,)")) {
+                        if (Mc.range("[26.2,)")) {
                             return Registry.of("a", "b");
                         } else {
                             return Registry.id("a", "b")
                         }
                     }
-                    String thing() { return Mc.is("[26.2,)") ? new NewThing().name() : new OldThing().name() }
+                    String thing() { return Mc.range("[26.2,)") ? new NewThing().name() : new OldThing().name() }
                 }
                 """);
         // Both missing ';' are reported, although the IDE puts them at the end of 26.1-only code.
@@ -162,10 +162,10 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
                 import cc.gahaha.fastmultiversion.Mc;
                 class Ranges {
                     static final String OLD = "[26.1," + "26.2)";
-                    boolean a() { return Mc.is("[26.2"); }
-                    boolean b() { return Mc.is("26.3"); }
-                    boolean c() { return Mc.is(other.Ranges.NEW); }
-                    boolean d() { return Mc.is(OLD) || Mc.is("26.2"); }
+                    boolean a() { return Mc.range("[26.2"); }
+                    boolean b() { return Mc.range("26.3"); }
+                    boolean c() { return Mc.is(other.Ranges.NEW); }   // the deprecated name, likewise
+                    boolean d() { return Mc.range(OLD) || Mc.range("26.2"); }
                     @Mc.Is("[26.1,26.2)") void e() {}
                     @Mc.Is("2x.1") void f() {}
                 }
@@ -184,7 +184,7 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
         myFixture.configureByText("Complete.java", """
                 import cc.gahaha.fastmultiversion.Mc;
                 class Complete {
-                    boolean a() { return Mc.is("[26.<caret>"); }
+                    boolean a() { return Mc.range("[26.<caret>"); }
                 }
                 """);
         myFixture.completeBasic();
@@ -194,7 +194,7 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
         assertFalse(ranges.toString(), ranges.contains("26.1"));
     }
 
-    public void testSurroundsWithMcIs() {
+    public void testSurroundsWithMcRange() {
         myFixture.configureByText("Fix.java", """
                 import mc.*;
                 class Fix {
@@ -203,12 +203,12 @@ public class MultiversionInspectionTest extends LightJavaCodeInsightFixtureTestC
                     }
                 }
                 """);
-        IntentionAction fix = myFixture.findSingleIntention("Surround with if (Mc.is(\"[26.2,)\"))");
+        IntentionAction fix = myFixture.findSingleIntention("Surround with if (Mc.range(\"[26.2,)\"))");
         myFixture.launchAction(fix);
 
         String text = myFixture.getFile().getText();
         assertTrue(text, text.contains("import cc.gahaha.fastmultiversion.Mc;"));
-        assertTrue(text, text.replaceAll("\\s+", " ").contains("if (Mc.is(\"[26.2,)\")) { Registry.of(\"a\", \"b\"); }"));
+        assertTrue(text, text.replaceAll("\\s+", " ").contains("if (Mc.range(\"[26.2,)\")) { Registry.of(\"a\", \"b\"); }"));
         assertEmpty(describe(errors()), errors());
     }
 

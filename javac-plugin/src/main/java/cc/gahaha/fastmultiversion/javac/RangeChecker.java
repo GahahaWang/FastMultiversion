@@ -289,7 +289,7 @@ final class RangeChecker extends TreeScanner {
                 : what + " exists in every version this code runs in, but only has this form (signature, "
                         + "static-ness or visibility) in " + usable;
         host.error(at, unit, problem + ", but this code runs in " + db.range(guard) + ". Use it inside "
-                + "if (Mc.is(\"" + usable + "\")) or in a declaration with @Mc.Is(\"" + usable + "\").");
+                + "if (Mc.range(\"" + usable + "\")) or in a declaration with @Mc.Is(\"" + usable + "\").");
         return false;
     }
 

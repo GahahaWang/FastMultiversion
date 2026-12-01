@@ -5,7 +5,7 @@ a single source tree. Code that differs between versions is ordinary Java: the c
 every branch.
 
 ```java
-if (Mc.is("[26.2,)")) {
+if (Mc.range("[26.2,)")) {
     mc.gui.setScreen(screen);
 } else {
     mc.setScreen(screen);
@@ -227,7 +227,7 @@ one version. The `multiversion` object describes the project being configured:
 | `multiversion.common` | Whether this is a `:<version>:common` project |
 | `multiversion.active` | Whether this is the version the IDE works with |
 | `multiversion.versions` | All versions |
-| `multiversion.is('[26.2,)')` | Whether this project's version is in the range |
+| `multiversion.range('[26.2,)')` | Whether this project's version is in the range |
 | `multiversion.accessWidener` | The access widener made from all the access files among the project's resources, with this version's lines: Loom's `accessWidenerPath` by default (see [Access wideners, class tweakers and access transformers](#access-wideners-class-tweakers-and-access-transformers)) |
 | `multiversion.accessTransformers` | The same as an access transformer: ModDevGradle's access transformers by default |
 | `multiversion.versioned('src/fabric/resources/mymod.classtweaker')` | This version's copy of one access widener, class tweaker or access transformer, nothing merged or converted |
@@ -321,33 +321,37 @@ versions/**/.gradle/
 
 ## Writing version-specific code
 
-Import `cc.gahaha.fastmultiversion.Mc`: `Mc.is(...)` for statements and expressions, `@Mc.Is(...)` for
+Import `cc.gahaha.fastmultiversion.Mc`: `Mc.range(...)` for statements and expressions, `@Mc.Is(...)` for
 declarations. Each version's build keeps only the code that runs in that version.
+
+`Mc.range` was called `Mc.is` before FastMultiversion 1.3, and the build scripts' `multiversion.range` was
+`multiversion.is`. The old names still work but are deprecated (`is` is a keyword in Kotlin): replace `Mc.is(` with
+`Mc.range(`, and `multiversion.is(` with `multiversion.range(`.
 
 ### Statements and expressions
 
 ```java
-if (Mc.is("[26.2,)")) {
+if (Mc.range("[26.2,)")) {
     mc.gui.setScreen(screen);
 } else {
     mc.setScreen(screen);
 }
 
-Screen current = Mc.is("[26.2,)") ? mc.gui.screen() : mc.screen;
+Screen current = Mc.range("[26.2,)") ? mc.gui.screen() : mc.screen;
 
-boolean hidden = Mc.is("[26.2,)") ? mc.gui.hud.isHidden() : mc.options.hideGui;
+boolean hidden = Mc.range("[26.2,)") ? mc.gui.hud.isHidden() : mc.options.hideGui;
 ```
 
 An early return limits the code after it:
 
 ```java
-if (!Mc.is("[26.2,)")) {
+if (!Mc.range("[26.2,)")) {
     return mc.options.hideGui;
 }
 return mc.gui.hud.isHidden();    // only 26.2 and newer get here
 ```
 
-`&&` and `||` work too: in `Mc.is("[26.2,)") && mc.gui.hud.isHidden()`, the right side only runs in 26.2
+`&&` and `||` work too: in `Mc.range("[26.2,)") && mc.gui.hud.isHidden()`, the right side only runs in 26.2
 and newer.
 
 ### Declarations
@@ -384,10 +388,10 @@ A range must be a string literal or a `String` constant declared in the same fil
 ```java
 private static final String GUI_SCREEN = "[26.2,)";
 
-if (Mc.is(GUI_SCREEN)) { ... }
+if (Mc.range(GUI_SCREEN)) { ... }
 ```
 
-Call `Mc.is` directly with its range. A method reference such as `Mc::is` is not allowed.
+Call `Mc.range` directly with its range. A method reference such as `Mc::range` is not allowed.
 
 ### Classes that moved to another package
 
@@ -421,7 +425,7 @@ result is only used right away and every version's class has what is used:
 return DataManager.getRenderLayerRange().isPositionWithinRange(pos);
 ```
 
-Storing the result in a variable of the class, or passing it on, still needs `Mc.is`: written down, the class
+Storing the result in a variable of the class, or passing it on, still needs `Mc.range`: written down, the class
 is another one in each version.
 
 ### Access wideners, class tweakers and access transformers
@@ -513,10 +517,10 @@ The build stops when code uses Minecraft API in a version that does not have it,
 
 ```text
 'Minecraft.setScreen(Screen)' only exists in [26.1,26.2), but this code runs in [26.1,).
-Use it inside if (Mc.is("[26.1,26.2)")) or in a declaration with @Mc.Is("[26.1,26.2)").
+Use it inside if (Mc.range("[26.1,26.2)")) or in a declaration with @Mc.Is("[26.1,26.2)").
 ```
 
-Put such code inside `Mc.is` or `@Mc.Is` with the range the message gives.
+Put such code inside `Mc.range` or `@Mc.Is` with the range the message gives.
 
 ## Working in IntelliJ IDEA
 
@@ -543,7 +547,7 @@ With the FastMultiversion plugin installed:
 - Go to Declaration, Quick Documentation and completion inside such code use that version's Minecraft.
 - Minecraft API used in code that also runs in versions without it is reported as you type. Press
   **Alt+Enter** for the fixes:
-  - Surround with `if (Mc.is(...))`
+  - Surround with `if (Mc.range(...))`
   - Annotate with `@Mc.Is(...)`
   - Import a class of another version
   - Import packages on demand
@@ -561,5 +565,5 @@ With the FastMultiversion plugin installed:
 
 FastMultiversion is under the [Mozilla Public License 2.0](LICENSE): you may use, change and share it, and files
 of it that you change and share stay under the same license, with their source. It does not reach the mods built
-with it: `Mc` is only on their compile classpath, `Mc.is` is gone from their code once compiled, and `@Mc.Is` is
+with it: `Mc` is only on their compile classpath, `Mc.range` is gone from their code once compiled, and `@Mc.Is` is
 not kept in class files, so a mod can have any license.

@@ -9,13 +9,13 @@ import org.gradle.api.file.RegularFile;
 import org.gradle.api.provider.Provider;
 
 /**
- * The {@code multiversion} object in {@code version.gradle} (or {@code <loader>.gradle}), describing the
- * project being configured:
+ * The {@code multiversion} object in {@code version.gradle} (or {@code <loader>.gradle}, or either in Kotlin,
+ * {@code .gradle.kts}), describing the project being configured:
  *
  * <pre>
  * dependencies {
  *     minecraft "net.minecraft:minecraft:${multiversion.version}"
- *     if (multiversion.is('[26.2,)')) { ... }
+ *     if (multiversion.range('[26.2,)')) { ... }
  * }
  * </pre>
  */
@@ -60,9 +60,20 @@ public class MultiversionVersionExtension {
         return versions.stream().map(McVersion::toString).toList();
     }
 
-    /** Whether this project's version is in {@code range}, using the same syntax as {@code Mc.is}. */
-    public boolean is(String range) {
+    /** Whether this project's version is in {@code range}, using the same syntax as {@code Mc.range}. */
+    public boolean range(String range) {
         return VersionRange.parse(range).contains(version);
+    }
+
+    /**
+     * The former name of {@link #range(String)}, which works the same.
+     *
+     * @deprecated use {@link #range(String)}: {@code is} is a keyword in Kotlin build scripts, and the sources'
+     * {@code Mc.range} has the same name
+     */
+    @Deprecated
+    public boolean is(String range) {
+        return range(range);
     }
 
     /**

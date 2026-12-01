@@ -186,7 +186,7 @@ object ProjectGenerator {
         )
     }
 
-    /** Logs the version the mod was built for, through Mc.is if there are several. */
+    /** Logs the version the mod was built for, through Mc.range if there are several. */
     private fun initBody(settings: ModSettings): String {
         val versions = settings.versions
         if (versions.size == 1) {
@@ -195,7 +195,7 @@ object ProjectGenerator {
         val newest = versions.last()
         return """
             |        // Each version's build keeps only the branch for that version.
-            |        if (Mc.is("[$newest,)")) {
+            |        if (Mc.range("[$newest,)")) {
             |            LOGGER.info("${escape(settings.modName)} for Minecraft $newest and newer");
             |        } else {
             |            LOGGER.info("${escape(settings.modName)} for Minecraft before $newest");

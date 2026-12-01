@@ -16,22 +16,22 @@ import com.intellij.psi.util.PsiTreeUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-/** Wraps the statement with the problem in {@code if (Mc.is("range")) { ... }}. */
-final class SurroundWithMcIsFix implements LocalQuickFix {
+/** Wraps the statement with the problem in {@code if (Mc.range("range")) { ... }}. */
+final class SurroundWithMcRangeFix implements LocalQuickFix {
     private final String range;
 
-    SurroundWithMcIsFix(String range) {
+    SurroundWithMcRangeFix(String range) {
         this.range = range;
     }
 
     @Override
     public @NotNull String getName() {
-        return "Surround with if (Mc.is(\"" + range + "\"))";
+        return "Surround with if (Mc.range(\"" + range + "\"))";
     }
 
     @Override
     public @NotNull String getFamilyName() {
-        return "Surround with if (Mc.is(...))";
+        return "Surround with if (Mc.range(...))";
     }
 
     @Override
@@ -41,7 +41,7 @@ final class SurroundWithMcIsFix implements LocalQuickFix {
             return;
         }
         PsiStatement wrapped = JavaPsiFacade.getElementFactory(project).createStatementFromText(
-                "if (" + Guards.MC + ".is(\"" + range + "\")) {\n" + statement.getText() + "\n}", statement);
+                "if (" + Guards.MC + ".range(\"" + range + "\")) {\n" + statement.getText() + "\n}", statement);
         PsiElement result = statement.replace(wrapped);
         result = JavaCodeStyleManager.getInstance(project).shortenClassReferences(result);
         CodeStyleManager.getInstance(project).reformat(result);

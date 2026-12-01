@@ -10,20 +10,28 @@ import com.sun.tools.javac.tree.JCTree.JCImport;
 import com.sun.tools.javac.tree.JCTree.JCMethodInvocation;
 import com.sun.tools.javac.tree.TreeInfo;
 import com.sun.tools.javac.util.Name;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
- * Recognizes {@code Mc}, {@code Mc.is} and {@code @Mc.Is} in a parse tree. Names are not resolved yet,
- * so a simple name counts only if the file's imports (or its package) make it refer to our class.
+ * Recognizes {@code Mc}, {@code Mc.range} (and the deprecated {@code Mc.is}) and {@code @Mc.Is} in a parse tree.
+ * Names are not resolved yet, so a simple name counts only if the file's imports (or its package) make it refer
+ * to our class.
  */
 final class McSyntax {
     static final String PACKAGE = "cc.gahaha.fastmultiversion";
     static final String MC = PACKAGE + ".Mc";
     /** The annotation {@code @Mc.Is}, nested in {@code Mc}. */
     static final String MC_IS = MC + ".Is";
+    /** The names of the condition: {@code range}, and {@code is}, its deprecated former name. */
+    static final List<String> CONDITIONS = List.of("range", "is");
 
     private final boolean mcBySimpleName;
     private final boolean isAnnotationBySimpleName;
-    private final boolean isByStaticImport;
+    /** The names of {@link #CONDITIONS} that a static import makes refer to {@code Mc}'s. */
+    private final Set<String> conditionsByStaticImport = new HashSet<>();
 
     McSyntax(JCCompilationUnit unit) {
         boolean mcImported = false;
@@ -32,7 +40,9 @@ final class McSyntax {
         boolean otherIs = false;
         boolean mcMembers = false;
         boolean wholePackage = unit.getPackageName() != null && unit.getPackageName().toString().equals(PACKAGE);
-        boolean staticIs = false;
+        boolean staticMembers = false;
+        Set<String> ownStatic = new HashSet<>();
+        Set<String> otherStatic = new HashSet<>();
         for (JCTree def : unit.defs) {
             if (!(def instanceof JCImport imp)) {
                 continue;
@@ -46,7 +56,8 @@ final class McSyntax {
                 otherIs |= !full.equals(MC_IS);
             }
             if (imp.isStatic()) {
-                staticIs |= full.equals(MC + ".is") || full.equals(MC + ".*");
+                staticMembers |= full.equals(MC + ".*");
+                (full.equals(MC + "." + simple) ? ownStatic : otherStatic).add(simple);
             } else if (full.equals(PACKAGE + ".*")) {
                 wholePackage = true;
             } else if (simple.equals("Mc")) {
@@ -56,7 +67,12 @@ final class McSyntax {
         }
         this.mcBySimpleName = mcImported || (wholePackage && !otherMc);
         this.isAnnotationBySimpleName = isImported || (mcMembers && !otherIs);
-        this.isByStaticImport = staticIs;
+        // As for classes, a single static import of another member with the name wins over Mc's imported on demand.
+        for (String name : CONDITIONS) {
+            if (ownStatic.contains(name) || (staticMembers && !otherStatic.contains(name))) {
+                conditionsByStaticImport.add(name);
+            }
+        }
     }
 
     /** Whether {@code expr} names the class {@code Mc}. */
@@ -65,18 +81,28 @@ final class McSyntax {
     }
 
     /**
-     * Whether {@code call} is {@code Mc.is(x)}, or {@code is(x)} through a static import.
+     * Whether {@code call} is {@code Mc.range(x)} or {@code Mc.is(x)}, or {@code range(x)} or {@code is(x)} through a
+     * static import.
      *
-     * @param shadowed whether an enclosing class declares its own {@code is} method, which hides the import
+     * @param shadowed whether an enclosing class declares its own method of the name, which hides the import
      */
-    boolean isMcIs(JCMethodInvocation call, boolean shadowed) {
+    boolean isCondition(JCMethodInvocation call, Predicate<String> shadowed) {
         if (call.args.size() != 1) {
             return false;
         }
         if (call.meth instanceof JCFieldAccess select) {
-            return select.name.contentEquals("is") && isMc(select.selected);
+            return isConditionName(select.name) && isMc(select.selected);
         }
-        return call.meth instanceof JCIdent ident && ident.name.contentEquals("is") && isByStaticImport && !shadowed;
+        if (call.meth instanceof JCIdent ident && isConditionName(ident.name)) {
+            String name = ident.name.toString();
+            return conditionsByStaticImport.contains(name) && !shadowed.test(name);
+        }
+        return false;
+    }
+
+    /** Whether {@code name} is {@code range} or {@code is}. */
+    static boolean isConditionName(Name name) {
+        return CONDITIONS.stream().anyMatch(name::contentEquals);
     }
 
     /** Whether {@code annotation} is {@code @Mc.Is}, or {@code @Is} through an import of it. */

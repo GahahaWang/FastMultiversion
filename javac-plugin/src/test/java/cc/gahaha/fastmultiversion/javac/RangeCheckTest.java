@@ -117,29 +117,29 @@ class RangeCheckTest {
             public class Guarded {
                 public static String run() {
                     String id;
-                    if (Mc.is("[26.2,)")) {
+                    if (Mc.range("[26.2,)")) {
                         id = Registry.of("a", "b");
                     } else {
                         id = Registry.id("a", "b");
                     }
-                    String thing = Mc.is("[26.2,)") ? new NewThing().name() : new OldThing().name();
-                    boolean fresh = Mc.is("[26.2,)") && new NewThing().name() != null;
+                    String thing = Mc.range("[26.2,)") ? new NewThing().name() : new OldThing().name();
+                    boolean fresh = Mc.range("[26.2,)") && new NewThing().name() != null;
                     return String.join(" ", id, thing, String.valueOf(fresh), early(), annotated(),
                             new Sub().tick(), new Registry.Entry().key());
                 }
                 static String early() {
-                    if (!Mc.is("[26.2,)")) {
+                    if (!Mc.range("[26.2,)")) {
                         return "old-early";
                     }
                     return new NewThing().name();
                 }
                 static String annotated() {
-                    return Mc.is("[26.2,)") ? newOnly() : "old-annotated";
+                    return Mc.range("[26.2,)") ? newOnly() : "old-annotated";
                 }
                 @Mc.Is("[26.2,)")
                 static String newOnly() { return Registry.of("x", "y"); }
                 static void damage(Registry registry) {
-                    if (Mc.is("[26.2,)")) {
+                    if (Mc.range("[26.2,)")) {
                         registry.hurt(r -> {});
                     } else {
                         registry.hurt(item -> {});
@@ -181,7 +181,7 @@ class RangeCheckTest {
 
         assertEquals(4, errors.lines().filter(l -> l.startsWith("line ")).count(), errors);
         assertTrue(errors.contains("line 4: [multiversion] 'Registry.of(String, String)' only exists in [26.2,), "
-                + "but this code runs in [26.1,). Use it inside if (Mc.is(\"[26.2,)\")) or in a declaration with "
+                + "but this code runs in [26.1,). Use it inside if (Mc.range(\"[26.2,)\")) or in a declaration with "
                 + "@Mc.Is(\"[26.2,)\")."), errors);
         assertTrue(errors.contains("line 5: [multiversion] 'NewThing.name()' only exists in [26.2,)"), errors);
         assertTrue(errors.contains("line 6: [multiversion] 'Registry.hurt(Consumer<Registry>)' exists in every "

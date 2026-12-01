@@ -21,7 +21,7 @@ import javax.tools.Diagnostic;
  * <p>Enable it with {@code -Xplugin:"FastMultiversion target=<version>"}, with this jar on the processor path.
  * Right after each file is parsed, and before javac resolves any name, the plugin removes:
  * <ul>
- *   <li>the branches of {@code Mc.is("range")} conditions that cannot run on the target;</li>
+ *   <li>the branches of {@code Mc.range("range")} conditions that cannot run on the target;</li>
  *   <li>declarations whose {@code @Mc.Is("range")} excludes the target;</li>
  *   <li>single imports that nothing uses anymore, and wildcard imports of packages the target lacks.</li>
  * </ul>

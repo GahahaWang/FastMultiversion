@@ -21,17 +21,17 @@ class FlowTest {
             import cc.gahaha.fastmultiversion.Mc;
             public class Flow {
                 public static int bothReturn() {
-                    if (Mc.is("[26.1,26.2)")) { return 1; } else { return 2; }
+                    if (Mc.range("[26.1,26.2)")) { return 1; } else { return 2; }
                 }
                 public static int earlyReturn() {
-                    if (Mc.is("[26.2,)")) { return 2; }
+                    if (Mc.range("[26.2,)")) { return 2; }
                     return 1;
                 }
                 public static int breakOuter() {
                     int i = 0;
                     outer:
                     while (true) {
-                        if (Mc.is("[26.1,26.2)")) {
+                        if (Mc.range("[26.1,26.2)")) {
                             break outer;
                         } else {
                             i++;
@@ -44,7 +44,7 @@ class FlowTest {
                     int i = 0;
                     while (true) {
                         i++;
-                        if (Mc.is("[26.1,26.2)")) {
+                        if (Mc.range("[26.1,26.2)")) {
                             if (i > 2) break;
                         } else {
                             if (i > 5) return i;
@@ -55,26 +55,26 @@ class FlowTest {
                 public static int continueLoop() {
                     int sum = 0;
                     for (int i = 0; i < 5; i++) {
-                        if (Mc.is("[26.1,26.2)")) { continue; }
+                        if (Mc.range("[26.1,26.2)")) { continue; }
                         sum += i;
                     }
                     return sum;
                 }
                 public static int definiteAssignment() {
                     final int v;
-                    if (Mc.is("[26.1,26.2)")) v = 1; else v = 2;
+                    if (Mc.range("[26.1,26.2)")) v = 1; else v = 2;
                     return v;
                 }
                 public static int switchInBranch() {
                     int k = 1;
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         switch (k) { case 1: return 10; default: return 11; }
                     } else {
                         return 20;
                     }
                 }
                 public static int tryInBranch() {
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         try { return 1; } finally { }
                     } else {
                         return 2;
@@ -83,7 +83,7 @@ class FlowTest {
                 public static int labeledBlock() {
                     int r = 0;
                     block: {
-                        if (Mc.is("[26.2,)")) { r = 2; break block; }
+                        if (Mc.range("[26.2,)")) { r = 2; break block; }
                         r = 1;
                     }
                     return r;
@@ -92,7 +92,7 @@ class FlowTest {
                     int k = 1;
                     return switch (k) {
                         case 1 -> {
-                            if (Mc.is("[26.1,26.2)")) { yield 1; } else { yield 2; }
+                            if (Mc.range("[26.1,26.2)")) { yield 1; } else { yield 2; }
                         }
                         default -> 0;
                     };

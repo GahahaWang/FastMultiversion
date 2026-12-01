@@ -14,7 +14,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class McIsTest {
+class McRangeTest {
     @TempDir
     Path temp;
 
@@ -23,9 +23,9 @@ class McIsTest {
             import cc.gahaha.fastmultiversion.Mc;
             public class Branches {
                 public static String which() {
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         return "MARK_261";
-                    } else if (Mc.is("[26.2,26.3)")) {
+                    } else if (Mc.range("[26.2,26.3)")) {
                         return "MARK_262";
                     } else {
                         return "MARK_NEWER";
@@ -64,7 +64,7 @@ class McIsTest {
             import cc.gahaha.fastmultiversion.Mc;
             public class UsesOld {
                 public static String run() {
-                    if (Mc.is("[26.1,26.2)")) {
+                    if (Mc.range("[26.1,26.2)")) {
                         Runnable lambda = () -> OnlyOld.name();
                         Object anonymous = new Object() {
                             @Override public String toString() { return OnlyOld.name(); }
@@ -101,11 +101,11 @@ class McIsTest {
             package t;
             import cc.gahaha.fastmultiversion.Mc;
             public class Ternary {
-                public static long widened() { return Mc.is("[26.2,)") ? 1 : 2L; }
-                public static Integer boxed() { return Mc.is("[26.2,)") ? null : 5; }
-                public static int unboxed() { Integer seven = 7; return Mc.is("[26.1,26.2)") ? seven : 3; }
-                public static String chained() { return Mc.is("[26.1,26.2)") ? "a" : Mc.is("[26.2,26.3)") ? "b" : "c"; }
-                public static String asArgument() { return String.valueOf(Mc.is("[26.2,)") ? 'n' : 'o'); }
+                public static long widened() { return Mc.range("[26.2,)") ? 1 : 2L; }
+                public static Integer boxed() { return Mc.range("[26.2,)") ? null : 5; }
+                public static int unboxed() { Integer seven = 7; return Mc.range("[26.1,26.2)") ? seven : 3; }
+                public static String chained() { return Mc.range("[26.1,26.2)") ? "a" : Mc.range("[26.2,26.3)") ? "b" : "c"; }
+                public static String asArgument() { return String.valueOf(Mc.range("[26.2,)") ? 'n' : 'o'); }
             }
             """;
 
@@ -133,18 +133,18 @@ class McIsTest {
                 public static int calls;
                 static boolean touch() { calls++; return true; }
                 public static String andWithDeadRange() {
-                    if (touch() && Mc.is("[26.1,26.2)")) { return "DEAD_AND"; }
+                    if (touch() && Mc.range("[26.1,26.2)")) { return "DEAD_AND"; }
                     return "alive";
                 }
                 public static String orWithLiveRange() {
-                    if (touch() || Mc.is("[26.2,)")) { return "taken"; }
+                    if (touch() || Mc.range("[26.2,)")) { return "taken"; }
                     return "not taken";
                 }
                 public static String rightSideNeverRuns() {
-                    return Mc.is("[26.1,26.2)") && touch() ? "DEAD_RHS" : "skipped";
+                    return Mc.range("[26.1,26.2)") && touch() ? "DEAD_RHS" : "skipped";
                 }
-                public static boolean negated() { return !Mc.is("[26.1,26.2)"); }
-                public static boolean combined() { return Mc.is("[26.1,)") && !Mc.is("[26.3,)"); }
+                public static boolean negated() { return !Mc.range("[26.1,26.2)"); }
+                public static boolean combined() { return Mc.range("[26.1,)") && !Mc.range("[26.3,)"); }
             }
             """;
 
@@ -177,19 +177,70 @@ class McIsTest {
     void acceptsConstantRangesAndStaticImports() throws Exception {
         var result = TestCompiler.target(temp, "26.2").source("""
                 package t;
-                import static cc.gahaha.fastmultiversion.Mc.is;
+                import static cc.gahaha.fastmultiversion.Mc.range;
                 public class Constants {
                     static final String OLD = "[26.1,26.2)";
                     static final String NEW = "[26." + "2,)";
                     public static String pick() {
-                        if (is(OLD)) return "old";
-                        if (is(NEW)) return "new";
+                        if (range(OLD)) return "old";
+                        if (range(NEW)) return "new";
                         return "none";
                     }
                 }
                 """).compile().assertSuccess();
 
         assertEquals("new", result.call("t.Constants", "pick"));
+    }
+
+    @Test
+    void acceptsTheDeprecatedIs() throws Exception {
+        var result = TestCompiler.target(temp, "26.2").source("""
+                package t;
+                import cc.gahaha.fastmultiversion.Mc;
+                public class Old {
+                    public static String pick() {
+                        if (Mc.is("[26.1,26.2)")) return "old";
+                        return Mc.is("[26.2,)") && Mc.range("[26.2,)") ? "new" : "none";
+                    }
+                }
+                """).source("""
+                package t;
+                import static cc.gahaha.fastmultiversion.Mc.*;
+                public class Imported {
+                    public static String pick() { return is("[26.2,)") && range("[26.2,)") ? "new" : "old"; }
+                }
+                """).compile().assertSuccess();
+
+        assertEquals("new", result.call("t.Old", "pick"));
+        assertEquals("new", result.call("t.Imported", "pick"));
+        assertFalse(result.mentions("t.Old", "cc/gahaha/fastmultiversion/Mc"), "Mc is still referenced");
+    }
+
+    @Test
+    void leavesAnotherRangeAlone() throws Exception {
+        // A single static import of another range wins over Mc's imported on demand, and a method of the class
+        // hides a static import: neither range is Mc's.
+        var result = TestCompiler.target(temp, "26.2").source("""
+                package other;
+                public class Ranges { public static String range(String text) { return "other " + text; } }
+                """).source("""
+                package t;
+                import static cc.gahaha.fastmultiversion.Mc.*;
+                import static other.Ranges.range;
+                public class Imported {
+                    public static String pick() { return range("x"); }
+                }
+                """).source("""
+                package t;
+                import static cc.gahaha.fastmultiversion.Mc.range;
+                public class Own {
+                    static String range(String text) { return "own " + text; }
+                    public static String pick() { return range("x"); }
+                }
+                """).compile().assertSuccess();
+
+        assertEquals("other x", result.call("t.Imported", "pick"));
+        assertEquals("own x", result.call("t.Own", "pick"));
     }
 
     @Test
@@ -206,7 +257,7 @@ class McIsTest {
                 package t;
                 import cc.gahaha.fastmultiversion.Mc;
                 public class Dynamic {
-                    static boolean check(String range) { return Mc.is(range); }
+                    static boolean check(String range) { return Mc.range(range); }
                 }
                 """).compile().assertFailure();
 
@@ -219,8 +270,8 @@ class McIsTest {
                 package t;
                 import cc.gahaha.fastmultiversion.Mc;
                 public class Invalid {
-                    static boolean a() { return Mc.is("[26.2,26.1)"); }
-                    static boolean b() { return Mc.is("26.x"); }
+                    static boolean a() { return Mc.range("[26.2,26.1)"); }
+                    static boolean b() { return Mc.range("26.x"); }
                 }
                 """).compile().assertFailure();
 
@@ -237,17 +288,18 @@ class McIsTest {
         assertTrue(result.errors().contains("target=<version>"), result.errors());
     }
 
-    @Test
-    void reportsIndirectUseOfMc() throws Exception {
+    @ParameterizedTest
+    @CsvSource({"range", "is"})
+    void reportsIndirectUseOfMc(String method) throws Exception {
         var result = TestCompiler.target(temp, "26.2").source("""
                 package t;
                 import cc.gahaha.fastmultiversion.Mc;
                 import java.util.function.Predicate;
                 public class Indirect {
-                    static Predicate<String> check = Mc::is;
+                    static Predicate<String> check = Mc::%s;
                 }
-                """).compile().assertFailure();
+                """.formatted(method)).compile().assertFailure();
 
-        assertTrue(result.errors().contains("direct call Mc.is"), result.errors());
+        assertTrue(result.errors().contains("direct call Mc.range"), result.errors());
     }
 }
