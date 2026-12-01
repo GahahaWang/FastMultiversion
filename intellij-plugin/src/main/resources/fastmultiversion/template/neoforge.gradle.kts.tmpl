@@ -1,0 +1,65 @@
+// The build script of every {{projects}} project; multiversion.version is that project's Minecraft version.
+plugins {
+    id("net.neoforged.moddev")
+}
+
+val mc = multiversion.version
+fun dep(key: String) = providers.gradleProperty("mc.$mc.$key").get()
+
+val javaVersion = providers.gradleProperty("java_version").get()
+val mavenGroup = providers.gradleProperty("maven_group").get()
+val modVersion = providers.gradleProperty("mod_version").get()
+val baseName = providers.gradleProperty("archives_name").get()
+val modId = providers.gradleProperty("mod_id").get()
+
+group = mavenGroup
+version = "$modVersion-$mc"
+base {
+    archivesName = "$baseName-neoforge"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = javaVersion.toInt()
+}
+
+repositories {
+    maven("https://maven.neoforged.net/releases")
+}
+
+neoForge {
+    version = dep("neoforge")
+    // The access changes among the project's resources, with this version's lines, as an access transformer: what
+    // FastMultiversion sets anyway, written down.
+    setAccessTransformers(multiversion.accessTransformers)
+    runs {
+        // A run configuration per version, e.g. "NeoForge Client 26.3".
+        configureEach {
+            ideName = "NeoForge ${name.replaceFirstChar(Char::uppercaseChar)} $mc"
+        }
+        register("client") {
+            client()
+            gameDirectory = file("runs/client")
+        }
+        register("server") {
+            server()
+            gameDirectory = file("runs/server")
+        }
+    }
+    mods {
+        register(modId) {
+            sourceSet(sourceSets.main.get())
+        }
+    }
+}
+
+tasks.processResources {
+    val properties = mapOf("version" to project.version.toString(), "minecraft_version_range" to dep("range_neoforge"))
+    inputs.properties(properties)
+    filesMatching("META-INF/neoforge.mods.toml") {
+        expand(properties)
+    }
+}

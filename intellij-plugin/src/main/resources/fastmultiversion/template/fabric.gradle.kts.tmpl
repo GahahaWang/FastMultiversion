@@ -1,0 +1,64 @@
+// The build script of every {{projects}} project; multiversion.version is that project's Minecraft version.
+plugins {
+    id("net.fabricmc.fabric-loom")
+}
+
+val mc = multiversion.version
+fun dep(key: String) = providers.gradleProperty("mc.$mc.$key").get()
+
+val javaVersion = providers.gradleProperty("java_version").get()
+val mavenGroup = providers.gradleProperty("maven_group").get()
+val modVersion = providers.gradleProperty("mod_version").get()
+val baseName = providers.gradleProperty("archives_name").get()
+val fabricLoaderVersion = providers.gradleProperty("fabric_loader_version").get()
+
+group = mavenGroup
+version = "$modVersion-$mc"
+base {
+    archivesName = "$baseName-fabric"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = javaVersion.toInt()
+}
+
+loom {
+    // The access changes among the project's resources, with this version's lines, as an access widener: what
+    // FastMultiversion sets anyway, written down.
+    accessWidenerPath = multiversion.accessWidener
+    runs {
+        // A run configuration per version, e.g. "Fabric Client 26.3".
+        configureEach {
+            ideConfigGenerated(true)
+            appendProjectPathToDisplayName = false
+        }
+        named("client") {
+            client()
+            setConfigName("Fabric Client $mc")
+            runDir("runs/client")
+        }
+        named("server") {
+            server()
+            setConfigName("Fabric Server $mc")
+            runDir("runs/server")
+        }
+    }
+}
+
+dependencies {
+    minecraft("net.minecraft:minecraft:$mc")
+    implementation("net.fabricmc:fabric-loader:$fabricLoaderVersion")
+    implementation("net.fabricmc.fabric-api:fabric-api:${dep("fabric_api")}")
+}
+
+tasks.processResources {
+    val properties = mapOf("version" to project.version.toString(), "minecraft_version_range" to dep("range_fabric"))
+    inputs.properties(properties)
+    filesMatching("fabric.mod.json") {
+        expand(properties)
+    }
+}

@@ -23,6 +23,15 @@ class WizardMemoryTest : BasePlatformTestCase() {
     private fun forget() {
         PropertiesComponent.getInstance().unsetValue("cc.gahaha.fastmultiversion.wizard.packagePrefix")
         PropertiesComponent.getInstance().unsetValue("cc.gahaha.fastmultiversion.wizard.authors")
+        PropertiesComponent.getInstance().unsetValue("cc.gahaha.fastmultiversion.wizard.dsl")
+    }
+
+    fun testRemembersTheLanguageOfTheBuildScripts() {
+        assertEquals(GradleDsl.GROOVY, WizardMemory.dsl)
+        WizardMemory.remember(mod.copy(dsl = GradleDsl.KOTLIN))
+        assertEquals(GradleDsl.KOTLIN, WizardMemory.dsl)
+        WizardMemory.remember(mod)
+        assertEquals(GradleDsl.GROOVY, WizardMemory.dsl)
     }
 
     fun testRemembersThePackagePrefixAndTheAuthors() {

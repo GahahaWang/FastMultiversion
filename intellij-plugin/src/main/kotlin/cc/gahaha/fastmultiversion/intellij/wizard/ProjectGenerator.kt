@@ -7,7 +7,7 @@ import java.nio.file.Path
 sealed interface PluginRepository {
     val version: String
 
-    /** The version settings.gradle asks for. */
+    /** The version settings.gradle (or settings.gradle.kts) asks for. */
     val requested: String
 
     /**
@@ -36,8 +36,8 @@ sealed interface PluginRepository {
 }
 
 /**
- * Writes a FastMultiversion mod project, with build scripts in gradle/<kind>/, a Gradle wrapper, and a mod that
- * logs which Minecraft versions it was built for. With several loaders, the layout of the FastMultiversion
+ * Writes a FastMultiversion mod project, with build scripts in gradle/<kind>/ (in Groovy or Kotlin), a Gradle wrapper,
+ * and a mod that logs which Minecraft versions it was built for. With several loaders, the layout of the FastMultiversion
  * template: a project per version and loader, shared code in src/main and each loader's in src/<loader>. With
  * one loader, a project per version and everything in src/main.
  */
@@ -50,31 +50,32 @@ object ProjectGenerator {
             Files.writeString(file, fill(template(template), values + extra))
         }
 
-        write("settings.gradle", "settings.gradle")
-        write("build.gradle", "build.gradle")
+        val script = settings.dsl.extension
+        write("settings$script", "settings$script")
+        write("build$script", "build$script")
         write("gradle.properties", "gradle.properties")
         write(".gitignore", "gitignore")
         Files.writeString(dir.resolve("LICENSE"), settings.license.text(settings.authors.joinToString(", ").ifEmpty { settings.modName }))
         val sources = settings.group.replace('.', '/')
         if (settings.common) {
-            write("gradle/common/common.gradle", if (settings.neoFormCommon) "common-neoforge.gradle" else "common.gradle")
+            write("gradle/common/common$script", (if (settings.neoFormCommon) "common-neoforge" else "common") + script)
             write("src/main/java/$sources/${settings.modClass}.java", "Mod.java")
             if (settings.fabric) {
-                write("gradle/fabric/fabric.gradle", "fabric.gradle", mapOf("projects" to ":<version>:fabric"))
+                write("gradle/fabric/fabric$script", "fabric$script", mapOf("projects" to ":<version>:fabric"))
                 write("src/fabric/java/$sources/fabric/${settings.modClass}Fabric.java", "ModFabric.java")
                 write("src/fabric/resources/fabric.mod.json", "fabric.mod.json")
             }
             if (settings.neoforge) {
-                write("gradle/neoforge/neoforge.gradle", "neoforge.gradle", mapOf("projects" to ":<version>:neoforge"))
+                write("gradle/neoforge/neoforge$script", "neoforge$script", mapOf("projects" to ":<version>:neoforge"))
                 write("src/neoforge/java/$sources/neoforge/${settings.modClass}NeoForge.java", "ModNeoForge.java")
                 write("src/neoforge/resources/META-INF/neoforge.mods.toml", "neoforge.mods.toml")
             }
         } else if (settings.fabric) {
-            write("gradle/version/version.gradle", "fabric.gradle", mapOf("projects" to ":<version>"))
+            write("gradle/version/version$script", "fabric$script", mapOf("projects" to ":<version>"))
             write("src/main/java/$sources/${settings.modClass}.java", "FabricMod.java")
             write("src/main/resources/fabric.mod.json", "fabric.mod.json")
         } else {
-            write("gradle/version/version.gradle", "neoforge.gradle", mapOf("projects" to ":<version>"))
+            write("gradle/version/version$script", "neoforge$script", mapOf("projects" to ":<version>"))
             write("src/main/java/$sources/${settings.modClass}.java", "NeoForgeMod.java")
             write("src/main/resources/META-INF/neoforge.mods.toml", "neoforge.mods.toml")
         }
@@ -94,39 +95,52 @@ object ProjectGenerator {
 
     /**
      * The `multiversion` block of settings.gradle: with several loaders, a project per version and loader; with
-     * one, a project per version, running gradle/version/version.gradle (the loader's build script).
+     * one, a project per version, running gradle/version/version.gradle (the loader's build script). Likewise in Kotlin.
      */
     private fun multiversionBlock(settings: ModSettings): String {
         val version = settings.versions.last()
         val loader = settings.loaders.first()
+        val script = settings.dsl.extension
         val layout = if (settings.common) {
             """
             |// One project per Minecraft version and loader, e.g. :$version:$loader in versions/$version/$loader,
-            |// running gradle/$loader/$loader.gradle. Shared code is in src/main, loader code in src/<loader>.
+            |// running gradle/$loader/$loader$script. Shared code is in src/main, loader code in src/<loader>.
             """.trimMargin()
         } else {
             """
-            |// One project per Minecraft version, e.g. :$version in versions/$version, running gradle/version/version.gradle.
+            |// One project per Minecraft version, e.g. :$version in versions/$version, running gradle/version/version$script.
             |// All code is in src/main.
             """.trimMargin()
         }
-        val loaders = if (settings.common) "\n    loaders ${settings.loaders.joinToString(", ") { "'$it'" }}" else ""
-        return "$layout\nmultiversion {\n    versions ${settings.versions.joinToString(", ") { "'$it'" }}$loaders\n}"
+        // versions '26.1', '26.2' in Groovy, versions("26.1", "26.2") in Kotlin.
+        fun call(name: String, values: List<String>) = when (settings.dsl) {
+            GradleDsl.GROOVY -> "$name " + values.joinToString(", ") { "'$it'" }
+            GradleDsl.KOTLIN -> values.joinToString(", ", "$name(", ")") { "\"$it\"" }
+        }
+        val loaders = if (settings.common) "\n    " + call("loaders", settings.loaders) else ""
+        return "$layout\nmultiversion {\n    ${call("versions", settings.versions)}$loaders\n}"
     }
 
     private fun values(settings: ModSettings, versions: DependencyVersions, plugin: PluginRepository): Map<String, String> {
         val loom = settings.fabric
+        val kotlin = settings.dsl == GradleDsl.KOTLIN
+        fun maven(url: String) = if (kotlin) "maven(\"$url\")" else "maven { url = \"$url\" }"
         val pluginRepositories = buildList {
             when (plugin) {
-                is PluginRepository.Published -> add("maven { url = \"${plugin.url}\" }   // FastMultiversion")
+                is PluginRepository.Published -> add(maven(plugin.url) + "   // FastMultiversion")
                 is PluginRepository.MavenLocal -> add("mavenLocal()   // FastMultiversion, installed with its publishToMavenLocal")
             }
-            if (loom) add("maven { url = \"https://maven.fabricmc.net/\" }")
-            if (settings.neoforge) add("maven { url = \"https://maven.neoforged.net/releases\" }")
+            if (loom) add(maven("https://maven.fabricmc.net/"))
+            if (settings.neoforge) add(maven("https://maven.neoforged.net/releases"))
         }
-        val loaderPlugins = buildList {
-            if (loom) add("id 'net.fabricmc.fabric-loom' version \"\${fabric_loom_version}\" apply false")
-            if (settings.neoforge) add("id 'net.neoforged.moddev' version \"\${moddevgradle_version}\" apply false")
+        // The loader plugins: the id, the gradle.properties key of the version, and its name in settings.gradle.kts.
+        val plugins = buildList {
+            if (loom) add(Triple("net.fabricmc.fabric-loom", "fabric_loom_version", "fabricLoomVersion"))
+            if (settings.neoforge) add(Triple("net.neoforged.moddev", "moddevgradle_version", "modDevGradleVersion"))
+        }
+        // In Kotlin the root build script's plugins { } cannot read gradle.properties: settings.gradle.kts gives the versions.
+        val loaderPlugins = plugins.map { (id, key) ->
+            if (kotlin) "id(\"$id\") apply false" else "id '$id' version \"\${$key}\" apply false"
         }
         val pluginVersions = buildList {
             if (loom) add("fabric_loom_version=${versions.fabricLoom}")
@@ -162,6 +176,8 @@ object ProjectGenerator {
             "fastmultiversionVersion" to plugin.requested,
             "pluginRepositories" to pluginRepositories.joinToString("\n") { "        $it" },
             "loaderPlugins" to loaderPlugins.joinToString("\n") { "    $it" },
+            "loaderPluginVersions" to plugins.joinToString("\n") { (_, key, name) -> "    val $name = providers.gradleProperty(\"$key\").get()" },
+            "loaderPluginDeclarations" to plugins.joinToString("\n") { (id, _, name) -> "        id(\"$id\") version $name" },
             "pluginVersions" to pluginVersions.joinToString("\n"),
             "perVersion" to perVersion,
             "multiversion" to multiversionBlock(settings),

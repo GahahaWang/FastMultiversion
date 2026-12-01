@@ -1,0 +1,20 @@
+pluginManagement {
+    repositories {
+{{pluginRepositories}}
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    // The loader plugins, at their versions in gradle.properties; build.gradle.kts declares them for the projects.
+{{loaderPluginVersions}}
+    plugins {
+{{loaderPluginDeclarations}}
+    }
+}
+
+plugins {
+    id("cc.gahaha.fastmultiversion") version "{{fastmultiversionVersion}}"
+}
+
+rootProject.name = "{{projectName}}"
+
+{{multiversion}}

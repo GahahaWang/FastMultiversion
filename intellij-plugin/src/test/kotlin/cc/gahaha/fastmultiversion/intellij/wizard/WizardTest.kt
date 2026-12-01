@@ -316,6 +316,51 @@ class WizardTest {
         assertNoPlaceholders(neoDir)
     }
 
+    @Test
+    fun generatesBuildScriptsInKotlin() {
+        val settings = both.copy(projectName = "KotlinMod", dsl = GradleDsl.KOTLIN)
+        val dir = sampleDir("KotlinMod")
+        ProjectGenerator.generate(dir, settings, VersionLookup { null }.resolve(settings), PluginRepository.MavenLocal(pluginVersion()))
+
+        for (path in listOf("settings.gradle", "build.gradle", "gradle/common/common.gradle", "gradle/fabric/fabric.gradle", "gradle/neoforge/neoforge.gradle")) {
+            assertFalse(path, dir.resolve(path).exists())
+            assertTrue(path, dir.resolve("$path.kts").exists())
+        }
+        val settingsScript = dir.resolve("settings.gradle.kts").readText()
+        assertTrue(settingsScript, settingsScript.contains("id(\"cc.gahaha.fastmultiversion\") version \"${pluginVersion()}\""))
+        assertTrue(settingsScript, settingsScript.contains("running gradle/fabric/fabric.gradle.kts."))
+        assertTrue(settingsScript, settingsScript.contains("multiversion {\n    versions(\"26.1.2\", \"26.2\", \"26.3\")\n    loaders(\"fabric\", \"neoforge\")\n}"))
+        // The root build script's plugins { } cannot read gradle.properties, so settings.gradle.kts gives the versions.
+        assertTrue(settingsScript, settingsScript.contains("    val fabricLoomVersion = providers.gradleProperty(\"fabric_loom_version\").get()\n"
+            + "    val modDevGradleVersion = providers.gradleProperty(\"moddevgradle_version\").get()\n"
+            + "    plugins {\n        id(\"net.fabricmc.fabric-loom\") version fabricLoomVersion\n        id(\"net.neoforged.moddev\") version modDevGradleVersion\n    }\n"))
+        val build = dir.resolve("build.gradle.kts").readText()
+        assertTrue(build, build.contains("plugins {\n    id(\"net.fabricmc.fabric-loom\") apply false\n    id(\"net.neoforged.moddev\") apply false\n}"))
+        assertTrue(dir.resolve("gradle/common/common.gradle.kts").readText().contains("plugins {\n    id(\"net.fabricmc.fabric-loom\")\n}"))
+        assertTrue(dir.resolve("gradle/fabric/fabric.gradle.kts").readText().contains("    accessWidenerPath = multiversion.accessWidener\n"))
+        assertTrue(dir.resolve("gradle/neoforge/neoforge.gradle.kts").readText().contains("    setAccessTransformers(multiversion.accessTransformers)\n"))
+        assertNoPlaceholders(dir)
+
+        // NeoForge as the main loader: the common projects use NeoForm.
+        val neoForgeMain = settings.copy(projectName = "KotlinNeoForgeMain", versions = listOf("26.1.2", "26.3"), mainLoader = "neoforge")
+        val neoForgeDir = sampleDir("KotlinNeoForgeMain")
+        ProjectGenerator.generate(neoForgeDir, neoForgeMain, VersionLookup { null }.resolve(neoForgeMain), PluginRepository.MavenLocal(pluginVersion()))
+        val common = neoForgeDir.resolve("gradle/common/common.gradle.kts").readText()
+        assertTrue(common, common.contains("neoFormVersion = providers.gradleProperty(\"mc.\${multiversion.version}.neoform\").get()"))
+        assertNoPlaceholders(neoForgeDir)
+
+        // One loader: gradle/version/version.gradle.kts.
+        val fabric = settings.copy(projectName = "KotlinFabricOnly", versions = listOf("26.2"), loaders = listOf("fabric"))
+        val fabricDir = sampleDir("KotlinFabricOnly")
+        ProjectGenerator.generate(fabricDir, fabric, VersionLookup { null }.resolve(fabric), PluginRepository.Published("1.0.0"))
+        val fabricSettings = fabricDir.resolve("settings.gradle.kts").readText()
+        assertTrue(fabricSettings, fabricSettings.contains("maven(\"https://gahahawang.github.io/FastMultiversion/maven\")   // FastMultiversion"))
+        assertTrue(fabricSettings, fabricSettings.contains("multiversion {\n    versions(\"26.2\")\n}"))
+        assertTrue(fabricSettings, !fabricSettings.contains("moddev") && fabricSettings.contains("running gradle/version/version.gradle.kts."))
+        assertTrue(fabricDir.resolve("gradle/version/version.gradle.kts").readText().contains("id(\"net.fabricmc.fabric-loom\")"))
+        assertNoPlaceholders(fabricDir)
+    }
+
     /** An empty mixin package, its config, and the config named in the metadata files given. */
     private fun assertMixins(dir: Path, fabricModJson: String?, modsToml: String?) {
         assertTrue(dir.resolve("src/main/java/com/example/testmod/mixin").isDirectory())

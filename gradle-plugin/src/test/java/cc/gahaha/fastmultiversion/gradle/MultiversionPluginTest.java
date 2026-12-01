@@ -248,6 +248,59 @@ class MultiversionPluginTest {
     }
 
     @Test
+    void acceptsBuildScriptsInKotlin() throws Exception {
+        Path project = syntheticProject("kotlin");
+        Path libs = project.resolve("libs");
+        TestCompiler.jar(libs, "fabric-api", "package fab; public class Hooks { public static String name() { return \"fabric\"; } }");
+        TestCompiler.jar(libs, "neoforge-api", "package neo; public class Events { public static String name() { return \"neoforge\"; } }");
+        Files.delete(project.resolve("settings.gradle"));
+        Files.delete(project.resolve("version.gradle"));
+        write(project.resolve("settings.gradle.kts"), """
+                plugins { id("cc.gahaha.fastmultiversion") }
+                rootProject.name = "kotlinmod"
+                multiversion {
+                    versions("26.1", "26.2")
+                    loaders("fabric", "neoforge")
+                }
+                """);
+        // In their own directories, and in the root directory.
+        write(project.resolve("gradle/common/common.gradle.kts"), """
+                dependencies {
+                    compileOnly(files(rootProject.file("libs/mc-${multiversion.version}.jar")))
+                }
+                """);
+        for (Path script : List.of(project.resolve("gradle/fabric/fabric.gradle.kts"), project.resolve("neoforge.gradle.kts"))) {
+            String loader = script.getFileName().toString().replace(".gradle.kts", "");
+            write(script, """
+                    dependencies {
+                        compileOnly(files(rootProject.file("libs/mc-${multiversion.version}.jar"), rootProject.file("libs/%s-api.jar")))
+                    }
+                    println("KOTLIN ${multiversion.version} ${multiversion.loader} new=${multiversion.range("[26.2,)")}")
+                    """.formatted(loader));
+        }
+        write(project.resolve("src/fabric/java/mod/fabric/Entry.java"), """
+                package mod.fabric;
+                public class Entry { public static String run() { return fab.Hooks.name() + " " + mod.Uses.run(); } }
+                """);
+        write(project.resolve("src/neoforge/java/mod/neoforge/Entry.java"), """
+                package mod.neoforge;
+                public class Entry { public static String run() { return neo.Events.name() + " " + mod.Uses.run(); } }
+                """);
+
+        String output = gradle(project, "compileAllVersions").build().getOutput();
+        for (String line : List.of("KOTLIN 26.1 fabric new=false", "KOTLIN 26.2 fabric new=true", "KOTLIN 26.2 neoforge new=true")) {
+            assertTrue(output.contains(line), line + "\n" + output);
+        }
+        assertEquals("fabric old-thing a:b", runEntry(project, "26.1", "fabric", libs.resolve("mc-26.1.jar"), libs.resolve("fabric-api.jar")));
+        assertEquals("neoforge new-thing a/b", runEntry(project, "26.2", "neoforge", libs.resolve("mc-26.2.jar"), libs.resolve("neoforge-api.jar")));
+
+        // One kind of project, one build script: not one in each language.
+        write(project.resolve("gradle/fabric/fabric.gradle"), "");
+        String both = gradle(project, "help").buildAndFail().getOutput();
+        assertTrue(both.contains("multiversion: both gradle/fabric/fabric.gradle and gradle/fabric/fabric.gradle.kts are there"), both);
+    }
+
+    @Test
     void severalLoadersNeedACommonProject() throws Exception {
         Path project = syntheticProject("nocommon");
         write(project.resolve("settings.gradle"), """

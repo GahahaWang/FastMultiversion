@@ -30,6 +30,8 @@ data class ModSettings(
     val website: String = "",
     val repository: String = "",
     val issueTracker: String = "",
+    /** The language of the build scripts: Groovy (`.gradle`) or Kotlin (`.gradle.kts`). */
+    val dsl: GradleDsl = GradleDsl.GROOVY,
 ) {
     /** The main class's simple name, from the mod name: `My Mod` → `MyMod`. */
     val modClass: String

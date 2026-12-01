@@ -65,6 +65,7 @@ class FastMultiversionStep(parent: NewProjectWizardStep) : AbstractNewProjectWiz
     private val neoforgeProperty = propertyGraph.property(true)
     private val bothLoadersProperty = propertyGraph.lazyProperty { fabricProperty.get() && neoforgeProperty.get() }
     private val mainLoaderProperty = propertyGraph.property("fabric")
+    private val dslProperty = propertyGraph.property(WizardMemory.dsl)
     private val licenseProperty = propertyGraph.property(License.ALL_RIGHTS_RESERVED)
     private val descriptionProperty = propertyGraph.property("")
     private val authorsProperty = propertyGraph.property(WizardMemory.authors)
@@ -152,6 +153,9 @@ class FastMultiversionStep(parent: NewProjectWizardStep) : AbstractNewProjectWiz
         }.visibleIf(bothLoadersProperty)
             .rowComment("The shared code compiles against Minecraft as its Gradle plugin sets it up, and the mod's access changes "
                 + "are one file in its format (a class tweaker or an access transformer), converted for the other loader.")
+        builder.row("Gradle DSL:") {
+            segmentedButton(GradleDsl.entries) { text = it.displayName }.bind(dslProperty)
+        }
         builder.row("License:") {
             comboBox(License.entries).bindItem(licenseProperty) // shown by their display names
         }
@@ -181,6 +185,7 @@ class FastMultiversionStep(parent: NewProjectWizardStep) : AbstractNewProjectWiz
             website = websiteProperty.get(),
             repository = repositoryProperty.get(),
             issueTracker = issueTrackerProperty.get(),
+            dsl = dslProperty.get(),
         )
         val pluginVersion = PluginVersion.current ?: "0.0.0-SNAPSHOT"
         val lookUp = ThrowableComputable<DependencyVersions, RuntimeException> { VersionLookup(CACHE, Fetcher(::readText)).resolve(settings) }

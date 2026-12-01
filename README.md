@@ -23,7 +23,7 @@ if (Mc.range("[26.2,)")) {
 ### Gradle plugin
 
 Add the FastMultiversion Maven repository to the plugin repositories in `settings.gradle`, and apply the
-plugin:
+plugin (in Kotlin, see [Kotlin build scripts](#kotlin-build-scripts)):
 
 ```groovy
 pluginManagement {
@@ -106,6 +106,7 @@ With the IntelliJ plugin installed, choose **File → New → Project…**, then
   version list. **Show snapshots** adds snapshots, pre-releases and release candidates;
 - the loaders: Fabric, NeoForge or both. With both, the main loader: the common projects compile the shared code
   against Minecraft as its Gradle plugin sets it up (Loom, or ModDevGradle's NeoForm);
+- the Gradle DSL, Groovy or Kotlin, for the build scripts (`.gradle` or `.gradle.kts`); the one of the last project;
 - the license, one of those the Minecraft Development plugin offers or CC BY 4.0: it goes into `fabric.mod.json`,
   `neoforge.mods.toml` and a `LICENSE` file (with the year and the authors, or the mod's name);
 - under **Optional Settings**, the description, the authors (separated by commas; those of the last project that
@@ -124,7 +125,7 @@ Every new project also has, in `src/main`:
   (NeoForge). The other loader gets it converted (see
   [Access wideners, class tweakers and access transformers](#access-wideners-class-tweakers-and-access-transformers)),
   and the build scripts write down what Loom and ModDevGradle get: `accessWidenerPath = multiversion.accessWidener`,
-  `accessTransformers = multiversion.accessTransformers`;
+  `accessTransformers = multiversion.accessTransformers` (in Kotlin `setAccessTransformers(...)`);
 - an empty mixin package, `<package>.mixin`, and its config `<mod id>.mixins.json`, which `fabric.mod.json` and
   `neoforge.mods.toml` name. With both loaders, the common projects compile against Mixin and MixinExtras, so that
   the shared code can have mixins too.
@@ -311,6 +312,77 @@ neoForge {
 }
 ```
 
+### Kotlin build scripts
+
+Every build script can be in Kotlin instead: `settings.gradle.kts`, `build.gradle.kts`, and for each kind of project
+`gradle/<kind>/<kind>.gradle.kts` (or `<kind>.gradle.kts` in the root directory). Keep one script per kind: a
+`fabric.gradle` next to a `fabric.gradle.kts` stops the build.
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    repositories {
+        maven("https://gahahawang.github.io/FastMultiversion/maven")
+        maven("https://maven.fabricmc.net/")
+        maven("https://maven.neoforged.net/releases")
+        gradlePluginPortal()
+        mavenCentral()
+    }
+    // In Kotlin, the plugins { } of build.gradle.kts cannot read gradle.properties: the versions are given here.
+    val fabricLoomVersion = providers.gradleProperty("fabric_loom_version").get()
+    val modDevGradleVersion = providers.gradleProperty("moddevgradle_version").get()
+    plugins {
+        id("net.fabricmc.fabric-loom") version fabricLoomVersion
+        id("net.neoforged.moddev") version modDevGradleVersion
+    }
+}
+
+plugins {
+    id("cc.gahaha.fastmultiversion") version "latest.release"
+}
+
+rootProject.name = "MyMod"
+
+multiversion {
+    versions("26.1.2", "26.2", "26.3")
+    loaders("fabric", "neoforge")
+}
+```
+
+```kotlin
+// build.gradle.kts
+plugins {
+    id("net.fabricmc.fabric-loom") apply false
+    id("net.neoforged.moddev") apply false
+}
+```
+
+A loader build script applies its plugin in `plugins { }`, so that Kotlin knows `loom { }`, `minecraft(...)` and
+the rest. `multiversion` is the same object as in Groovy:
+
+```kotlin
+// gradle/fabric/fabric.gradle.kts
+plugins {
+    id("net.fabricmc.fabric-loom")
+}
+
+val mc = multiversion.version
+
+loom {
+    accessWidenerPath = multiversion.accessWidener
+}
+
+dependencies {
+    minecraft("net.minecraft:minecraft:$mc")
+    if (multiversion.range("[26.2,)")) {
+        // only for 26.2 and newer
+    }
+}
+```
+
+With ModDevGradle, `setAccessTransformers(multiversion.accessTransformers)` takes the access transformers, and
+`register("client") { ... }` makes a run or a mod. The wizard writes such scripts with **Gradle DSL: Kotlin**.
+
 ### .gitignore
 
 ```text
@@ -480,7 +552,7 @@ loom {
     accessWidenerPath = multiversion.accessWidener
 }
 neoForge {
-    accessTransformers = multiversion.accessTransformers
+    accessTransformers = multiversion.accessTransformers   // in Kotlin: setAccessTransformers(multiversion.accessTransformers)
 }
 ```
 

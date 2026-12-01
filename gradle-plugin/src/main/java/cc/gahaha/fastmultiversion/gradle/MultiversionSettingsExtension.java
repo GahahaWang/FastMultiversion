@@ -6,7 +6,8 @@ import java.util.List;
 import org.gradle.api.provider.Property;
 
 /**
- * The {@code multiversion} block in {@code settings.gradle}:
+ * The {@code multiversion} block in {@code settings.gradle}, or likewise in {@code settings.gradle.kts}
+ * ({@code versions("26.1", "26.2")}):
  *
  * <pre>
  * multiversion {
@@ -22,7 +23,7 @@ import org.gradle.api.provider.Property;
  * </pre>
  *
  * <p>Each kind of project runs one build script, {@code gradle/<kind>/<kind>.gradle}, or {@code <kind>.gradle} in
- * the root directory. In its own directory the IDE resolves the script against the active version's project of
+ * the root directory; either can be in Kotlin instead, {@code .gradle.kts}. In its own directory the IDE resolves the script against the active version's project of
  * that kind, so it knows the plugins the script applies; in the root directory it does not.
  *
  * <p>With loaders, a {@code common.gradle} next to the loader scripts adds a project {@code :<version>:common}
@@ -61,7 +62,8 @@ public abstract class MultiversionSettingsExtension {
 
     /**
      * The build script, relative to the root directory, that every version project runs (without loaders).
-     * Default: {@code gradle/version/version.gradle}, or {@code version.gradle}.
+     * Default: {@code gradle/version/version.gradle}, or {@code version.gradle}, or either in Kotlin
+     * ({@code .gradle.kts}).
      */
     public abstract Property<String> getVersionScript();
 }

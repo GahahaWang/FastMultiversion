@@ -1,0 +1,37 @@
+// The build script of every :<version>:common project: the shared code in src/main, compiled against Minecraft
+// without a loader (ModDevGradle's NeoForm). In the IDE it owns src/main, so each loader's code sees the shared code
+// but not the others'.
+plugins {
+    id("net.neoforged.moddev")
+}
+
+val javaVersion = providers.gradleProperty("java_version").get()
+val mixinVersion = providers.gradleProperty("mixin_version").get()
+val mixinExtrasVersion = providers.gradleProperty("mixinextras_version").get()
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release = javaVersion.toInt()
+}
+
+repositories {
+    maven("https://maven.neoforged.net/releases")
+    maven("https://maven.fabricmc.net/")   // Mixin
+    mavenCentral()                         // MixinExtras
+}
+
+neoForge {
+    neoFormVersion = providers.gradleProperty("mc.${multiversion.version}.neoform").get()
+    // The access changes of src/main/resources, with this version's lines, as an access transformer: what
+    // FastMultiversion sets anyway, written down.
+    setAccessTransformers(multiversion.accessTransformers)
+}
+
+dependencies {
+    // Mixin for the shared code's mixins; at run time each loader brings its own.
+    compileOnly("net.fabricmc:sponge-mixin:$mixinVersion")
+    compileOnly("io.github.llamalad7:mixinextras-common:$mixinExtrasVersion")
+}

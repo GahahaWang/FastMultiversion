@@ -12,13 +12,14 @@ import org.gradle.api.initialization.ProjectDescriptor;
 import org.gradle.api.initialization.Settings;
 
 /**
- * {@code plugins { id 'cc.gahaha.fastmultiversion' }} in {@code settings.gradle}.
+ * {@code plugins { id 'cc.gahaha.fastmultiversion' }} in {@code settings.gradle} (or {@code settings.gradle.kts}).
  *
  * <p>For each version in the {@code multiversion} block it adds a project {@code :<version>} in
  * {@code versions/<version>}, which runs the shared {@code version.gradle} (where the mod sets up Loom or
  * another loader plugin for that version) and compiles the shared sources in {@code src/} for that version
  * ({@link MultiversionVersionPlugin}). With {@code loaders}, each version instead gets a project per loader,
  * {@code :<version>:<loader>} in {@code versions/<version>/<loader>}, running {@code <loader>.gradle}.
+ * Each of these build scripts can also be written in Kotlin, {@code .gradle.kts}.
  * The root project gets the API database and aggregate tasks ({@link MultiversionRootPlugin}).
  */
 public abstract class MultiversionSettingsPlugin implements Plugin<Settings> {
@@ -59,16 +60,16 @@ public abstract class MultiversionSettingsPlugin implements Plugin<Settings> {
             }
             if (loader.equals(MultiversionLayout.COMMON)) {
                 throw new GradleException("multiversion: '" + MultiversionLayout.COMMON + "' is not a loader; the common "
-                        + "projects come from common.gradle");
+                        + "projects come from common.gradle or common.gradle.kts");
             }
         }
         // With common.gradle, each version also gets a project that owns src/main in the IDE and compiles it
         // against Minecraft without a loader, so that no loader's code sees another loader's.
         File rootDir = settings.getRootDir();
-        boolean common = !loaders.isEmpty() && new File(rootDir, script(rootDir, MultiversionLayout.COMMON)).isFile();
+        boolean common = !loaders.isEmpty() && script(rootDir, MultiversionLayout.COMMON) != null;
         if (loaders.size() > 1 && !common) {
-            throw new GradleException("multiversion: with several loaders, add common.gradle (in gradle/common/ or the "
-                    + "root directory), the build script of the "
+            throw new GradleException("multiversion: with several loaders, add common.gradle or common.gradle.kts (in "
+                    + "gradle/common/ or the root directory), the build script of the "
                     + "per-version common projects (Minecraft without a loader, plus libraries the shared code uses). "
                     + "In the IDE src/main belongs to them, so each loader sees the shared code but not the other loaders.");
         }
@@ -77,10 +78,13 @@ public abstract class MultiversionSettingsPlugin implements Plugin<Settings> {
 
         Map<String, MultiversionLayout.Target> targets = new HashMap<>();
         for (MultiversionLayout.Target target : layout.targets()) {
-            String script = target.loader() != null ? script(rootDir, target.loader())
-                    : extension.getVersionScript().getOrElse(script(rootDir, "version"));
-            if (!new File(rootDir, script).isFile()) {
-                throw new GradleException("multiversion: " + script + " is missing; it is the build script of "
+            String kind = target.loader() != null ? target.loader() : "version";
+            String script = target.loader() == null && extension.getVersionScript().isPresent()
+                    ? extension.getVersionScript().get() : script(rootDir, kind);
+            if (script == null || !new File(rootDir, script).isFile()) {
+                String missing = script != null ? script
+                        : kind + ".gradle or " + kind + ".gradle.kts (in gradle/" + kind + "/ or the root directory)";
+                throw new GradleException("multiversion: " + missing + " is missing; it is the build script of "
                         + target.path() + " (set up Minecraft and the loader there)");
             }
             settings.include(target.path());
@@ -116,12 +120,25 @@ public abstract class MultiversionSettingsPlugin implements Plugin<Settings> {
 
     /**
      * The build script of the projects of one kind ({@code fabric}, {@code common}, {@code version}, ...), relative
-     * to the root directory: {@code gradle/<kind>/<kind>.gradle} if there is one, else {@code <kind>.gradle}. In its
-     * own directory, the IDE can link the script to the active version's project of that kind (see
-     * {@link MultiversionVersionPlugin}) and so knows the plugins it applies; in the root directory it cannot.
+     * to the root directory: {@code gradle/<kind>/<kind>.gradle} if there is one, else {@code <kind>.gradle}, each
+     * also in Kotlin ({@code .gradle.kts}); {@code null} if there is none. In its own directory, the IDE can link the
+     * script to the active version's project of that kind (see {@link MultiversionVersionPlugin}) and so knows the
+     * plugins it applies; in the root directory it cannot.
      */
     static String script(File rootDir, String kind) {
-        String own = "gradle/" + kind + "/" + kind + ".gradle";
-        return new File(rootDir, own).isFile() ? own : kind + ".gradle";
+        for (String dir : List.of("gradle/" + kind + "/", "")) {
+            String groovy = dir + kind + ".gradle";
+            String kotlin = groovy + ".kts";
+            boolean hasGroovy = new File(rootDir, groovy).isFile();
+            boolean hasKotlin = new File(rootDir, kotlin).isFile();
+            if (hasGroovy && hasKotlin) {
+                throw new GradleException("multiversion: both " + groovy + " and " + kotlin + " are there; keep one "
+                        + "of them, the build script of the " + kind + " projects");
+            }
+            if (hasGroovy || hasKotlin) {
+                return hasGroovy ? groovy : kotlin;
+            }
+        }
+        return null;
     }
 }
