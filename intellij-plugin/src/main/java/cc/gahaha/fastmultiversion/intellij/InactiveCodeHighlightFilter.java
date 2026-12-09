@@ -80,14 +80,14 @@ public final class InactiveCodeHighlightFilter implements HighlightInfoFilter {
 
     /**
      * An error that only exists because the file also declares what other versions have: "already defined" on
-     * a declaration whose twin (same name and signature) does not exist in the active version, or "ambiguous"
+     * a declaration whose twins (same name and signature) all do not exist in the active version, or "ambiguous"
      * on a call that only one of the candidates in the active version matches.
      */
     private static boolean isAboutTwins(HighlightInfo info, PsiElement at, Guards guards, long active) {
         TextRange range = TextRange.create(info.getStartOffset(), info.getEndOffset());
         PsiMember member = PsiTreeUtil.getParentOfType(at, PsiMember.class, false);
         if (member != null && header(member).contains(range) && !(at.getParent() instanceof PsiJavaCodeReferenceElement)
-                && Twins.inOtherVersions(member, guards, active)) {
+                && Twins.aloneInActiveVersion(member, guards, active)) {
             return true;
         }
         PsiCall call = PsiTreeUtil.getParentOfType(at, PsiCall.class, false);

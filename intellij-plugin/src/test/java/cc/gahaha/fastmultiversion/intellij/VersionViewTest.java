@@ -349,6 +349,24 @@ public class VersionViewTest extends UsefulTestCase {
         assertTrue(targets[0].getText(), targets[0].getText().contains("mc.gui.screen()"));
     }
 
+    public void testReportsTwinsForOverlappingRanges() {
+        myFixture.configureByText("Thrice.java", """
+                import cc.gahaha.fastmultiversion.Mc;
+                class Thrice {
+                    @Mc.Is("(,26.2)") static final int ALL = 1;
+                    @Mc.Is("[26.2,)") static final int ALL = 2;
+                    @Mc.Is("[26.2,)") static final int ALL = 3;
+                }
+                """);
+        // The build of 26.2 has the last two: the third is declared twice there, though the first is not in 26.2.
+        List<HighlightInfo> errors = errors();
+        assertEquals(describe(errors), 1, errors.size());
+        String text = myFixture.getFile().getText();
+        int third = text.indexOf("@Mc.Is(\"[26.2,)\") static final int ALL = 3");
+        assertTrue(describe(errors), errors.get(0).getStartOffset() >= third
+                && errors.get(0).getEndOffset() <= text.indexOf("3;", third) + 1);
+    }
+
     public void testChecksActiveCodeWithoutTheCodeOfOtherVersions() {
         myFixture.configureByText("Arguments.java", """
                 import cc.gahaha.fastmultiversion.Mc;

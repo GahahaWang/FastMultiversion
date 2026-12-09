@@ -24,10 +24,14 @@ final class Twins {
     private Twins() {
     }
 
-    /** Whether {@code member}, which runs in the active version, has a twin that does not. */
-    static boolean inOtherVersions(PsiMember member, Guards guards, long active) {
-        return (guards.of(member) & active) != 0
-                && of(member).stream().anyMatch(twin -> twin != member && (guards.of(twin) & active) == 0);
+    /**
+     * Whether {@code member} has twins, and of them only it runs in the active version: then the build of that
+     * version declares it once. Two of three twins for overlapping ranges are both in the versions they share.
+     */
+    static boolean aloneInActiveVersion(PsiMember member, Guards guards, long active) {
+        List<PsiMember> twins = of(member);
+        return (guards.of(member) & active) != 0 && twins.size() > 1
+                && twins.stream().noneMatch(twin -> twin != member && (guards.of(twin) & active) != 0);
     }
 
     /** The versions that have {@code member} or one of its twins. */
