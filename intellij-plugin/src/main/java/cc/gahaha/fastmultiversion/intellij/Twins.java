@@ -52,7 +52,7 @@ final class Twins {
     }
 
     /** {@code member} and its twins: the members of its class with the same name (and parameters). */
-    private static List<PsiMember> of(PsiMember member) {
+    static List<PsiMember> of(PsiMember member) {
         PsiClass owner = member.getContainingClass();
         List<PsiMember> twins = new ArrayList<>();
         if (owner == null) {

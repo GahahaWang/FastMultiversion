@@ -77,6 +77,11 @@
                                 implementationClass="cc.gahaha.fastmultiversion.intellij.InactiveCompletionContributor"/>
         <completion.contributor language="JAVA" order="first"
                                 implementationClass="cc.gahaha.fastmultiversion.intellij.RangeCompletionContributor"/>
+
+        <!-- Declarations made once per version: their usages in the versions that code runs in. -->
+        <implicitUsageProvider implementation="cc.gahaha.fastmultiversion.intellij.TwinImplicitUsageProvider"/>
+        <codeInsight.daemonBoundCodeVisionProvider implementation="cc.gahaha.fastmultiversion.intellij.TwinUsagesCodeVisionProvider"/>
+        <findUsagesHandlerFactory order="first" implementation="cc.gahaha.fastmultiversion.intellij.TwinFindUsagesHandlerFactory"/>
     </extensions>
 
     <projectListeners>

@@ -24,12 +24,16 @@ import com.intellij.openapi.module.ModuleManager;
 import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
+import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
+import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiJavaFile;
+import com.intellij.psi.PsiMember;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiParameter;
 import com.intellij.testFramework.IndexingTestUtil;
 import com.intellij.codeInspection.TextBlockMigrationInspection;
+import com.intellij.codeInspection.deadCode.UnusedDeclarationInspection;
 import com.intellij.codeInspection.uncheckedWarnings.UncheckedWarningLocalInspection;
 import com.siyeh.ig.style.UnnecessarySemicolonInspection;
 import com.intellij.testFramework.UsefulTestCase;
@@ -39,6 +43,7 @@ import com.intellij.testFramework.fixtures.IdeaTestFixtureFactory;
 import com.intellij.testFramework.fixtures.JavaCodeInsightTestFixture;
 import com.intellij.testFramework.fixtures.JavaTestFixtureFactory;
 import com.intellij.testFramework.fixtures.TestFixtureBuilder;
+import com.intellij.usageView.UsageInfo;
 import java.awt.Color;
 import java.awt.Font;
 import java.io.IOException;
@@ -375,6 +380,57 @@ public class VersionViewTest extends UsefulTestCase {
         PsiElement[] targets = gotoTargets();
         assertEquals(1, targets.length);
         assertTrue(targets[0].getText(), targets[0].getText().contains("\"one\""));
+    }
+
+    public void testCountsTheUsagesOfEachVersionsDeclaration() {
+        myFixture.enableInspections(new UnusedDeclarationInspection(true));
+        myFixture.configureByText("Providers.java", """
+                import cc.gahaha.fastmultiversion.Mc;
+                import java.util.function.Supplier;
+                public class Providers {
+                    @Mc.Is("(,26.2)") public static final Supplier<Integer> ALL = () -> 1;
+                    @Mc.Is("[26.2,)") public static final Supplier<String> ALL = () -> "one";
+                    @Mc.Is("(,26.2)") public static final Supplier<Integer> NONE = () -> 1;
+                    @Mc.Is("[26.2,)") public static final Supplier<String> NONE = () -> "one";
+                    @Mc.Is("(,26.2)") public static int old() { return 1; }
+                    @Mc.Is("[26.2,)") public static int old() { return 2; }
+
+                    static Object run() {
+                        System.out.println(old());
+                        return Mc.range("[26.2,)") ? ALL : cast(ALL);
+                    }
+                    static Supplier<String> cast(Supplier<Integer> supplier) { return () -> String.valueOf(supplier.get()); }
+                }
+                """);
+        PsiClass providers = ((PsiJavaFile) myFixture.getFile()).getClasses()[0];
+        PsiField[] all = Arrays.stream(providers.getFields()).filter(field -> field.getName().equals("ALL")).toArray(PsiField[]::new);
+        PsiField[] none = Arrays.stream(providers.getFields()).filter(field -> field.getName().equals("NONE")).toArray(PsiField[]::new);
+        PsiMethod[] old = providers.findMethodsByName("old", false);
+        String text = myFixture.getFile().getText();
+        int then = text.indexOf("? ALL") + 2;
+        int otherwise = text.indexOf("cast(ALL)") + 5;
+
+        // Each ALL is used by the arm of its versions; each old by the call, which runs in all versions.
+        assertEquals(List.of(otherwise), usages(all[0]));
+        assertEquals(List.of(then), usages(all[1]));
+        assertEquals(1, usages(old[0]).size());
+        assertEquals(1, usages(old[1]).size());
+        TwinUsagesCodeVisionProvider hints = new TwinUsagesCodeVisionProvider();
+        for (PsiMember member : List.of(all[0], all[1], old[0], old[1])) {
+            assertEquals("1 usage", hints.getHint(member, myFixture.getFile()));
+        }
+
+        // The used ones are not reported as unused; NONE still is.
+        List<String> unused = myFixture.doHighlighting(HighlightSeverity.WARNING).stream().map(HighlightInfo::getDescription)
+                .filter(description -> description != null && description.contains("never used")).toList();
+        assertTrue(unused.toString(), unused.contains("Field 'NONE' is never used"));
+        assertFalse(unused.toString(), unused.stream().anyMatch(description -> description.contains("'ALL'") || description.contains("'old()'")));
+        assertNull(hints.getHint(none[1], myFixture.getFile()));
+    }
+
+    /** The offsets of the usages that Find Usages gives for {@code member}. */
+    private List<Integer> usages(PsiMember member) {
+        return myFixture.findUsages(member).stream().map(UsageInfo::getNavigationOffset).sorted().toList();
     }
 
     public void testRunsInspectionsOnInactiveCodeInItsVersion() {
