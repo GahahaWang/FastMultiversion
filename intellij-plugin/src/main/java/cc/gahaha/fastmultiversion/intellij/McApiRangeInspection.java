@@ -1,8 +1,6 @@
 package cc.gahaha.fastmultiversion.intellij;
 
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
-import com.intellij.codeInsight.daemon.impl.HighlightVisitor;
-import com.intellij.codeInsight.daemon.impl.analysis.HighlightInfoHolder;
 import com.intellij.codeInspection.AbstractBaseJavaLocalInspectionTool;
 import com.intellij.codeInspection.LocalQuickFixOnPsiElement;
 import com.intellij.codeInspection.QuickFix;
@@ -79,7 +77,6 @@ public final class McApiRangeInspection extends AbstractBaseJavaLocalInspectionT
     public static final String SHORT_NAME = "McApiRange";
     private static final Logger LOG = Logger.getInstance(McApiRangeInspection.class);
     private static final int MAX_IMPORT_FIXES = 5;
-    private static final String JAVA_HIGHLIGHT_VISITOR = "com.intellij.codeInsight.daemon.impl.analysis.HighlightVisitorImpl";
 
     /**
      * Marks the problems of the plugin's inspections for {@link InactiveCodeHighlightFilter}, which keeps them
@@ -228,15 +225,16 @@ public final class McApiRangeInspection extends AbstractBaseJavaLocalInspectionT
 
         /**
          * A declaration of the mod itself that does not exist in every version the code using it runs in, e.g.
-         * an {@code @Mc.Is("[26.1,26.2)")} method called from code that also runs in 26.2. (In views, the
-         * declarations a version does not have are dropped, so such uses do not resolve there.)
+         * an {@code @Mc.Is("[26.1,26.2)")} method called from code that also runs in 26.2. A declaration made once
+         * per version counts with its {@link Twins twins}: the IDE resolves a field to the first of them. (In
+         * views, the declarations a version does not have are dropped, so such uses do not resolve there.)
          */
         private void declarationVersions(PsiJavaCodeReferenceElement reference, @Nullable PsiElement target, long guard) {
             if (!(target instanceof PsiMember member) || member instanceof PsiCompiledElement
                     || !(member.getContainingFile() instanceof PsiJavaFile) || member instanceof PsiTypeParameter) {
                 return;
             }
-            long present = guards.of(member);
+            long present = Twins.versions(member, guards);
             if ((guard & ~present) != 0) {
                 active.check.reportDeclaration(nameOf(reference), RangeCheck.describe(member), present, guard);
             }
@@ -285,17 +283,10 @@ public final class McApiRangeInspection extends AbstractBaseJavaLocalInspectionT
 
         private void javaErrors(Context context, List<PsiElement> elements) {
             PsiJavaFile view = context.resolvedIn;
-            HighlightVisitor visitor = javaHighlightVisitor(view);
-            if (visitor == null) {
-                return;
-            }
-            HighlightInfoHolder infos = new HighlightInfoHolder(view);
-            visitor.analyze(view, false, infos, () -> elements.forEach(visitor::visit));
-            for (int i = 0; i < infos.size(); i++) {
-                HighlightInfo info = infos.get(i);
+            List<HighlightInfo> errors = JavaErrors.of(view, elements);
+            for (HighlightInfo info : errors == null ? List.<HighlightInfo>of() : errors) {
                 TextRange range = TextRange.create(info.getStartOffset(), info.getEndOffset());
-                if (info.getSeverity() != HighlightSeverity.ERROR || info.getDescription() == null
-                        || InactiveCodeHighlightFilter.isSyntaxError(info, view) || isUnresolvedName(view, range)) {
+                if (InactiveCodeHighlightFilter.isSyntaxError(info, view) || isUnresolvedName(view, range)) {
                     continue;
                 }
                 PsiElement at = file.findElementAt(range.getStartOffset());
@@ -399,28 +390,6 @@ public final class McApiRangeInspection extends AbstractBaseJavaLocalInspectionT
             PsiElement at = view.findElementAt(range.getStartOffset());
             return at != null && at.getParent() instanceof PsiJavaCodeReferenceElement reference
                     && reference.getReferenceNameElement() == at && reference.multiResolve(false).length == 0;
-        }
-
-        /**
-         * The Java plugin's highlighting visitor, which reports the Java errors. Found by the name of its class, which
-         * is not part of the IDE's API: without it (if the Java plugin renamed it), the errors are not reported.
-         */
-        private static @Nullable HighlightVisitor javaHighlightVisitor(PsiJavaFile file) {
-            for (HighlightVisitor visitor : HighlightVisitor.EP_HIGHLIGHT_VISITOR.getExtensionList(file.getProject())) {
-                if (isJavaHighlightVisitor(visitor.getClass()) && visitor.suitableForFile(file)) {
-                    return visitor.clone();
-                }
-            }
-            return null;
-        }
-
-        private static boolean isJavaHighlightVisitor(@Nullable Class<?> type) {
-            for (; type != null; type = type.getSuperclass()) {
-                if (JAVA_HIGHLIGHT_VISITOR.equals(type.getName())) {
-                    return true;
-                }
-            }
-            return false;
         }
 
         void overrides(PsiMethod method) {

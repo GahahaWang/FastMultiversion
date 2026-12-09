@@ -8,6 +8,7 @@ import com.intellij.psi.PsiAnonymousClass;
 import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassInitializer;
 import com.intellij.psi.PsiCodeBlock;
+import com.intellij.psi.PsiConditionalExpression;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiEnumConstant;
 import com.intellij.psi.PsiExpression;
@@ -22,6 +23,7 @@ import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiRecordComponent;
 import com.intellij.psi.PsiTypeParameter;
+import com.intellij.psi.SyntaxTraverser;
 import com.intellij.psi.impl.source.PsiFileImpl;
 import com.intellij.psi.search.GlobalSearchScope;
 import com.intellij.psi.util.CachedValue;
@@ -49,24 +51,47 @@ final class VersionViews {
     private VersionViews() {
     }
 
-    /** The view of {@code original} in {@code version}, kept until the file, the project structure or the setup changes. */
+    /**
+     * The view of {@code original} in {@code version}, kept until the file, the project structure or the setup
+     * changes. In the active version, see {@link #active}.
+     */
     static @Nullable PsiJavaFile of(MultiversionProject.State state, PsiJavaFile original, int version) {
         Map<Integer, Optional<PsiJavaFile>> views = CachedValuesManager.getCachedValue(original, VIEWS, () ->
                 CachedValueProvider.Result.create(new ConcurrentHashMap<>(), original,
                         ProjectRootModificationTracker.getInstance(original.getProject()),
                         MultiversionProject.getInstance(original.getProject()).tracker()));
-        return views.computeIfAbsent(version, v -> Optional.ofNullable(create(state, original, original.getText(), v))).orElse(null);
+        return views.computeIfAbsent(version, v -> Optional.ofNullable(v == state.active() ? active(state, original)
+                : create(state, original, original.getText(), v))).orElse(null);
     }
 
     /**
-     * A new view with {@code text} (e.g. a completion copy's) of {@code original} in {@code version};
-     * {@code null} if the IDE has no module for that version.
+     * A new view with {@code text} (e.g. a completion copy's) of {@code original} in {@code version}, another
+     * version than the active one; {@code null} if the IDE has no module for that version.
      */
     static @Nullable PsiJavaFile create(MultiversionProject.State state, PsiJavaFile original, CharSequence text, int version) {
         GlobalSearchScope scope = MultiversionProject.getInstance(original.getProject()).versionScope(state, original, version);
-        if (scope == null) {
-            return null;
-        }
+        return scope == null ? null : build(state, original, text, version, scope);
+    }
+
+    /**
+     * The view in the active version: the file as the build of that version compiles it, so without also the
+     * arms of {@code ?:} that only other versions run, e.g. {@code node(Mc.range("[26.2,)") ? text() : number())}
+     * is {@code node(text())} (the IDE infers node's type from both arms). Unlike the other views, it does not
+     * serve to check the code of other versions: those arms are gone, and the rest is the file's.
+     */
+    private static @Nullable PsiJavaFile active(MultiversionProject.State state, PsiJavaFile original) {
+        List<TextRange> arms = new ArrayList<>();
+        otherVersionArms(original, new Guards(state.db()), state.activeBit(), arms);
+        return build(state, original, blank(original.getText(), arms), state.active(), original.getResolveScope());
+    }
+
+    /** A copy of {@code original} that resolves as it does, so that the IDE's checks of both match. */
+    static @Nullable PsiJavaFile copy(PsiJavaFile original) {
+        return parse(original, original.getText(), original.getResolveScope());
+    }
+
+    private static @Nullable PsiJavaFile build(MultiversionProject.State state, PsiJavaFile original, CharSequence text,
+                                               int version, GlobalSearchScope scope) {
         PsiJavaFile view = parse(original, text, scope);
         // As javac does for the version, drop what the version does not have, blanked out so that offsets stay
         // the same: imports of classes that only other versions have (the IDE resolves a name through the first
@@ -80,15 +105,46 @@ final class VersionViews {
         if (view == null || otherVersions.isEmpty()) {
             return view;
         }
+        return parse(original, blank(text, otherVersions), scope);
+    }
+
+    /** {@code text} with what is in {@code ranges} replaced with spaces (line breaks kept). */
+    private static CharSequence blank(CharSequence text, List<TextRange> ranges) {
+        if (ranges.isEmpty()) {
+            return text;
+        }
         StringBuilder blanked = new StringBuilder(text);
-        for (TextRange range : otherVersions) {
+        for (TextRange range : ranges) {
             for (int i = range.getStartOffset(); i < range.getEndOffset(); i++) {
                 if (!Character.isWhitespace(blanked.charAt(i))) {
                     blanked.setCharAt(i, ' ');
                 }
             }
         }
-        return parse(original, blanked, scope);
+        return blanked;
+    }
+
+    /**
+     * Adds, for each {@code ?:} in {@code file} of which the active version runs only one arm, the rest of it: the
+     * condition, {@code ?}, {@code :} and the other arm, which leaves the arm alone in its place, as the build does.
+     */
+    private static void otherVersionArms(PsiJavaFile file, Guards guards, long active, List<TextRange> ranges) {
+        for (PsiConditionalExpression conditional : SyntaxTraverser.psiTraverser(file).filter(PsiConditionalExpression.class)) {
+            PsiExpression then = conditional.getThenExpression();
+            PsiExpression otherwise = conditional.getElseExpression();
+            if (then == null || otherwise == null) {
+                continue;
+            }
+            boolean thenRuns = (guards.of(then) & active) != 0;
+            boolean elseRuns = (guards.of(otherwise) & active) != 0;
+            TextRange whole = conditional.getTextRange();
+            if (thenRuns && !elseRuns) {
+                ranges.add(TextRange.create(whole.getStartOffset(), then.getTextRange().getStartOffset()));
+                ranges.add(TextRange.create(then.getTextRange().getEndOffset(), whole.getEndOffset()));
+            } else if (elseRuns && !thenRuns) {
+                ranges.add(TextRange.create(whole.getStartOffset(), otherwise.getTextRange().getStartOffset()));
+            }
+        }
     }
 
     private static @Nullable PsiJavaFile parse(PsiJavaFile original, CharSequence text, GlobalSearchScope scope) {

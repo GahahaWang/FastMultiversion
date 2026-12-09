@@ -6,6 +6,7 @@ import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiIdentifier;
 import com.intellij.psi.PsiJavaCodeReferenceElement;
 import com.intellij.psi.PsiJavaFile;
+import com.intellij.psi.PsiMember;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.ResolveResult;
 import java.util.ArrayList;
@@ -16,7 +17,8 @@ import org.jetbrains.annotations.Nullable;
  * What a name refers to, for navigation and documentation, where the IDE's own answer is wrong: in code that
  * does not run in the active version, resolved in the {@link VersionViews view} of the newest version it runs
  * in; in active code, a name only other versions have (e.g. an import of a class the active version lacks) in
- * the newest of them, and a call that the IDE finds ambiguous between {@link Twins twins} for several versions.
+ * the newest of them, and a call that the IDE finds ambiguous between {@link Twins twins} for several versions
+ * or a name it resolves to the twin of other versions.
  */
 final class VersionTargets {
     private VersionTargets() {
@@ -45,9 +47,14 @@ final class VersionTargets {
                 OtherVersions.Found found = OtherVersions.inOtherVersions(reference, state.db(), state.active());
                 return found == null ? List.of() : in(state, file, reference, MultiversionProject.State.newest(found.versions()));
             }
-            // Otherwise only a call that the IDE finds ambiguous between twins for several versions.
+            // Otherwise only twins for several versions: a call that the IDE finds ambiguous between them, and a
+            // name that it resolves to the first of them, which the active version does not have.
             PsiMethod method = reference.getParent() instanceof PsiCall call ? Twins.activeCandidate(call, guards, state.activeBit()) : null;
-            return method == null ? List.of() : List.of(method);
+            if (method != null) {
+                return List.of(method);
+            }
+            PsiMember twin = reference.resolve() instanceof PsiMember member ? Twins.activeTwin(member, guards, state.activeBit()) : null;
+            return twin == null ? List.of() : List.of(twin);
         }
         if (guard == 0) {
             return List.of();

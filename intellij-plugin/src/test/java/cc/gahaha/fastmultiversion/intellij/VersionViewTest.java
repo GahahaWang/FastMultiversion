@@ -344,6 +344,39 @@ public class VersionViewTest extends UsefulTestCase {
         assertTrue(targets[0].getText(), targets[0].getText().contains("mc.gui.screen()"));
     }
 
+    public void testChecksActiveCodeWithoutTheCodeOfOtherVersions() {
+        myFixture.configureByText("Arguments.java", """
+                import cc.gahaha.fastmultiversion.Mc;
+                import java.util.function.Supplier;
+                class Arguments {
+                    interface Type<T> {}
+                    static Type<String> text() { return null; }
+                    static Type<Integer> number() { return null; }
+                    static <T> Type<T> node(String name, Type<T> type) { return type; }
+
+                    @Mc.Is("[26.1,26.2)") static final Supplier<Integer> COUNT = () -> 1;
+                    @Mc.Is("[26.2,)") static final Supplier<String> COUNT = () -> "one";
+
+                    static void run() {
+                        Type<?> type = node("x", Mc.range("[26.2,)") ? text() : number());
+                        Supplier<String> count = Mc.range("[26.2,)") ? COU<caret>NT : () -> String.valueOf(COUNT.get());
+                        if (Mc.range("[26.2,)")) {
+                            String name = COUNT.get();
+                        }
+                        String wrong = Mc.range("[26.2,)") ? 1 : "a";
+                    }
+                }
+                """);
+        // Only the error that the build of 26.2 has too: the arm for 26.1 and the 26.1 COUNT are not part of it.
+        List<HighlightInfo> errors = errors();
+        assertError(errors, "1", "Incompatible types. Found: 'int', required: 'java.lang.String'");
+        assertEquals(describe(errors), 1, errors.size());
+
+        PsiElement[] targets = gotoTargets();
+        assertEquals(1, targets.length);
+        assertTrue(targets[0].getText(), targets[0].getText().contains("\"one\""));
+    }
+
     public void testRunsInspectionsOnInactiveCodeInItsVersion() {
         // Text blocks: offers its fix on every string, without highlighting it; that stays so.
         myFixture.enableInspections(new UnnecessarySemicolonInspection(), new TextBlockMigrationInspection());

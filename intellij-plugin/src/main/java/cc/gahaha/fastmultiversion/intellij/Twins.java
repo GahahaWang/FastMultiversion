@@ -26,11 +26,38 @@ final class Twins {
 
     /** Whether {@code member}, which runs in the active version, has a twin that does not. */
     static boolean inOtherVersions(PsiMember member, Guards guards, long active) {
-        PsiClass owner = member.getContainingClass();
-        if (owner == null || (guards.of(member) & active) == 0) {
-            return false;
+        return (guards.of(member) & active) != 0
+                && of(member).stream().anyMatch(twin -> twin != member && (guards.of(twin) & active) == 0);
+    }
+
+    /** The versions that have {@code member} or one of its twins. */
+    static long versions(PsiMember member, Guards guards) {
+        long versions = guards.of(member);
+        for (PsiMember twin : of(member)) {
+            versions |= guards.of(twin);
         }
+        return versions;
+    }
+
+    /**
+     * The twin that the active version has of {@code member}, which it does not have: the IDE resolves a name of
+     * a field declared once per version to the first of them. {@code null} if there is none, or {@code member} is
+     * the active version's.
+     */
+    static @Nullable PsiMember activeTwin(PsiMember member, Guards guards, long active) {
+        if ((guards.of(member) & active) != 0) {
+            return null;
+        }
+        return of(member).stream().filter(twin -> (guards.of(twin) & active) != 0).findFirst().orElse(null);
+    }
+
+    /** {@code member} and its twins: the members of its class with the same name (and parameters). */
+    private static List<PsiMember> of(PsiMember member) {
+        PsiClass owner = member.getContainingClass();
         List<PsiMember> twins = new ArrayList<>();
+        if (owner == null) {
+            return twins;
+        }
         switch (member) {
             case PsiMethod method -> twins.addAll(List.of(owner.findMethodsBySignature(method, false)));
             case PsiField field -> {
@@ -50,7 +77,7 @@ final class Twins {
             default -> {
             }
         }
-        return twins.stream().anyMatch(twin -> twin != member && (guards.of(twin) & active) == 0);
+        return twins;
     }
 
     /**

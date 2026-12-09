@@ -45,7 +45,9 @@ import org.jetbrains.annotations.Nullable;
  *       uses them);</li>
  *   <li>"cannot resolve" on a name that other versions have: the inspection reports it with those versions;</li>
  *   <li>a declaration "already defined" by its twin for other versions ({@code @Mc.Is} on both), and a call
- *       "ambiguous" between them.</li>
+ *       "ambiguous" between them;</li>
+ *   <li>other Java errors in active code that the build of the active version does not have, as they only come
+ *       from the code of other versions ({@link ActiveVersionErrors}).</li>
  * </ul>
  */
 public final class InactiveCodeHighlightFilter implements HighlightInfoFilter {
@@ -72,7 +74,8 @@ public final class InactiveCodeHighlightFilter implements HighlightInfoFilter {
             return false;
         }
         return info.getSeverity().compareTo(HighlightSeverity.ERROR) < 0
-                || !(isReportedByInspection(at, state, file) || isAboutTwins(info, at, guards, state.activeBit()));
+                || !(isReportedByInspection(at, state, file) || isAboutTwins(info, at, guards, state.activeBit())
+                        || ActiveVersionErrors.isOnlyInTheIde(state, (PsiJavaFile) file, info));
     }
 
     /**
