@@ -25,6 +25,7 @@ import com.intellij.openapi.util.TextRange;
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess;
 import com.intellij.platform.backend.documentation.DocumentationTarget;
 import com.intellij.psi.PsiClass;
+import com.intellij.psi.PsiClassType;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiField;
 import com.intellij.psi.PsiJavaFile;
@@ -619,6 +620,25 @@ public class VersionViewTest extends UsefulTestCase {
         PsiElement documented = ((JavaDocumentationTarget) targets.getFirst()).getElement();
         assertTrue(documented instanceof PsiMethod);
         assertTrue(path(documented), path(documented).contains("/mc-26.1/"));
+    }
+
+    public void testDocumentsADeclarationOfOtherVersionsWithTheirTypes() {
+        myFixture.configureByText("Settings.java", """
+                import cc.gahaha.fastmultiversion.Mc;
+                import mc.*;
+                class Settings {
+                    @Mc.Is("(,26.2)") static Options OPT<caret>IONS;
+                }
+                """);
+        List<? extends DocumentationTarget> targets = IdeDocumentationTargetProvider.getInstance(myFixture.getProject())
+                .documentationTargets(myFixture.getEditor(), myFixture.getFile(), myFixture.getCaretOffset());
+        assertFalse(targets.isEmpty());
+        PsiElement documented = ((JavaDocumentationTarget) targets.getFirst()).getElement();
+        assertTrue(String.valueOf(documented), documented instanceof PsiField);
+        // Options only exists in 26.1, the newest version of the declaration.
+        PsiClass type = ((PsiClassType) ((PsiField) documented).getType()).resolve();
+        assertNotNull(type);
+        assertTrue(path(type), path(type).contains("/mc-26.1/"));
     }
 
     public void testColorsNamesOfInactiveCodeWithTheColorScheme() {

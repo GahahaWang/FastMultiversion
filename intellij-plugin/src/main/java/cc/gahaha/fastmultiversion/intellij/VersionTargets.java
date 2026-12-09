@@ -8,6 +8,7 @@ import com.intellij.psi.PsiJavaCodeReferenceElement;
 import com.intellij.psi.PsiJavaFile;
 import com.intellij.psi.PsiMember;
 import com.intellij.psi.PsiMethod;
+import com.intellij.psi.PsiNameIdentifierOwner;
 import com.intellij.psi.ResolveResult;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,29 @@ final class VersionTargets {
             return List.of();
         }
         return in(state, file, reference, MultiversionProject.State.newest(guard));
+    }
+
+    /**
+     * The declaration whose name is {@code leaf}, if it does not run in the active version: its counterpart in the
+     * view of the newest version it runs in (e.g. 26.3.4 for {@code @Mc.Is("(,26.4)")}), whose types are that
+     * version's. {@code null} for any other name, or if the version has no view.
+     */
+    static @Nullable PsiElement declarationInItsVersion(@Nullable PsiElement leaf) {
+        if (!(leaf instanceof PsiIdentifier) || !(leaf.getContainingFile() instanceof PsiJavaFile file)
+                || !(leaf.getParent() instanceof PsiNameIdentifierOwner declaration) || declaration.getNameIdentifier() != leaf) {
+            return null;
+        }
+        MultiversionProject.State state = MultiversionProject.getInstance(file.getProject()).state();
+        if (state == null) {
+            return null;
+        }
+        long guard = new Guards(state.db()).of(declaration);
+        if (guard == 0 || (guard & state.activeBit()) != 0) {
+            return null;
+        }
+        PsiJavaFile view = VersionViews.of(state, file.getOriginalFile() instanceof PsiJavaFile original ? original : file,
+                MultiversionProject.State.newest(guard));
+        return view == null ? null : VersionViews.counterpart(declaration, view);
     }
 
     /** The targets of {@code reference} resolved in the view of {@code version}; empty if it has no view. */
